@@ -1,0 +1,408 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { useState } from 'react';
+import {
+  BarChart3,
+  CreditCard,
+  KeyRound,
+  LayoutDashboard,
+  Leaf,
+  LogOut,
+  Moon,
+  Settings,
+  Stethoscope,
+  Sun,
+  Users,
+} from 'lucide-react';
+import { ClinicLogo } from './components/ClinicLogo';
+import { DashboardTab } from './components/DashboardTab';
+import { KasirTab } from './components/KasirTab';
+import { LaporanTab } from './components/LaporanTab';
+import { LoginScreen } from './components/LoginScreen';
+import { Modal, ToastContainer } from './components/Modal';
+import { ObatTab } from './components/ObatTab';
+import { PasienTab } from './components/PasienTab';
+import { PemeriksaanTab } from './components/PemeriksaanTab';
+import { PengaturanTab } from './components/PengaturanTab';
+import { PrintPreviewModal } from './components/PrintPreviewModal';
+import { useClinicStore } from './hooks/useClinicStore';
+import { PrintPayload, StaffUser, TabId } from './types';
+
+interface NavTabDef {
+  id: TabId;
+  label: string;
+  adminOnly?: boolean;
+  icon: typeof LayoutDashboard;
+}
+
+const NAV_TABS: NavTabDef[] = [
+  { id: 'dash', label: 'Dashboard & Antrean', icon: LayoutDashboard },
+  { id: 'pasien', label: 'Data Pasien', icon: Users },
+  { id: 'rm', label: 'Pemeriksaan & RM', icon: Stethoscope },
+  { id: 'obat', label: 'Stok Obat & Herbal', icon: Leaf },
+  { id: 'kasir', label: 'Kasir & Tagihan', icon: CreditCard },
+  { id: 'lap', label: 'Laporan Keuangan', icon: BarChart3, adminOnly: true },
+  { id: 'set', label: 'Pengaturan Klinik', icon: Settings, adminOnly: true },
+];
+
+export default function App() {
+  const store = useClinicStore();
+  const [activeTab, setActiveTab] = useState<TabId>('dash');
+  const [pendingQueueId, setPendingQueueId] = useState<number | null>(null);
+  const [printPayload, setPrintPayload] = useState<PrintPayload | null>(null);
+
+  // Modal Ubah / Reset PIN (khusus Admin)
+  const [pinTargetUser, setPinTargetUser] = useState<StaffUser | null>(null);
+  const [oldPin, setOldPin] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+
+  const handleSwitchTab = (tab: TabId) => {
+    if ((tab === 'lap' || tab === 'set') && !store.isAdmin) {
+      store.showToast('Hanya Admin yang dapat mengakses menu ini.', 'error');
+      return;
+    }
+    setActiveTab(tab);
+  };
+
+  const handleLogout = () => {
+    store.logout();
+    setActiveTab('dash');
+    setPendingQueueId(null);
+    setPinTargetUser(null);
+    setPrintPayload(null);
+  };
+
+  const handleOpenPinModal = (target: StaffUser) => {
+    if (!store.isAdmin) {
+      store.showToast('Hanya Admin yang dapat mengubah PIN.', 'error');
+      return;
+    }
+    setPinTargetUser(target);
+    setOldPin('');
+    setNewPin('');
+    setConfirmPin('');
+  };
+
+  const handleSavePin = () => {
+    if (!pinTargetUser) return;
+    const ok = store.changeUserPin(pinTargetUser.id, oldPin, newPin, confirmPin);
+    if (ok) {
+      setPinTargetUser(null);
+      setOldPin('');
+      setNewPin('');
+      setConfirmPin('');
+    }
+  };
+
+  const handleExamineFromQueue = (queueId: number) => {
+    setPendingQueueId(queueId);
+    setActiveTab('rm');
+  };
+
+  if (!store.currentUser) {
+    return (
+      <>
+        <LoginScreen
+          settings={store.db.settings}
+          onLogin={(u, p) => {
+            const logged = store.login(u, p);
+            if (logged) setActiveTab('dash');
+          }}
+        />
+        <ToastContainer toasts={store.toasts} onDismiss={store.dismissToast} />
+      </>
+    );
+  }
+
+  const isSelfPinEdit =
+    pinTargetUser && store.currentUser && pinTargetUser.id === store.currentUser.id;
+  const visibleTabs = NAV_TABS.filter((t) => !t.adminOnly || store.isAdmin);
+  const effectiveTab: TabId =
+    !store.isAdmin && (activeTab === 'lap' || activeTab === 'set')
+      ? 'dash'
+      : activeTab;
+
+  return (
+    <div className="min-h-screen bg-[#f4f6f8] text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      {/* Header Utama */}
+      <header className="no-print bg-gradient-to-r from-[#1b6b4a] to-[#0f4c35] text-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm">
+              <ClinicLogo idSuffix="header" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="truncate font-display text-lg font-bold tracking-tight">
+                {store.db.settings.nama}
+              </h1>
+              <p className="hidden truncate text-xs text-emerald-100/90 sm:block">
+                {store.db.settings.info}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="hidden text-xs font-medium text-emerald-50 md:inline whitespace-nowrap">
+              {store.currentUser.nama} · {store.currentUser.role}
+            </span>
+
+            <button
+              type="button"
+              onClick={store.toggleTheme}
+              aria-label={
+                store.db.settings.tema === 'dark'
+                  ? 'Aktifkan tema terang'
+                  : 'Aktifkan tema gelap'
+              }
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/25 bg-white/10 text-white transition-colors hover:bg-white/20"
+            >
+              {store.db.settings.tema === 'dark' ? (
+                <Sun className="h-4 w-4" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
+            </button>
+
+            {store.isAdmin && (
+              <button
+                type="button"
+                onClick={() => handleOpenPinModal(store.currentUser!)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/20 whitespace-nowrap shrink-0"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                Ubah PIN
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-700 whitespace-nowrap shrink-0"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Keluar
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Navigasi Tab Atas */}
+      <nav
+        aria-label="Menu Utama"
+        className="no-print border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="no-scrollbar mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 sm:px-6">
+          {visibleTabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = effectiveTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleSwitchTab(tab.id)}
+                className={`inline-flex items-center gap-1.5 border-b-2 px-3.5 py-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 sm:text-sm ${
+                  active
+                    ? 'border-[#1b6b4a] text-[#1b6b4a] dark:border-emerald-400 dark:text-emerald-400'
+                    : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:text-slate-100'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Konten Utama */}
+      <main className="no-print mx-auto max-w-7xl px-4 py-6 sm:px-6">
+        {effectiveTab === 'dash' && (
+          <DashboardTab
+            patients={store.db.pasien}
+            queue={store.db.antrean}
+            medicines={store.db.obat}
+            transactions={store.db.transaksi}
+            isAdmin={store.isAdmin}
+            onAddQueue={store.addQueueItem}
+            onExamineQueue={handleExamineFromQueue}
+            onDeleteQueue={store.deleteQueueItem}
+            onGoToPatients={() => setActiveTab('pasien')}
+          />
+        )}
+
+        {effectiveTab === 'pasien' && (
+          <PasienTab
+            patients={store.db.pasien}
+            records={store.db.rm}
+            onSavePatient={store.savePatient}
+            onDeletePatient={store.deletePatient}
+            onPrint={setPrintPayload}
+            onNavigateDashboard={() => setActiveTab('dash')}
+            onNotify={store.showToast}
+          />
+        )}
+
+        {effectiveTab === 'rm' && (
+          <PemeriksaanTab
+            queue={store.db.antrean}
+            patients={store.db.pasien}
+            medicines={store.db.obat}
+            records={store.db.rm}
+            icdList={store.db.icd10}
+            canEditRM={store.canEditRM}
+            initialQueueId={pendingQueueId}
+            onConsumeInitialQueueId={() => setPendingQueueId(null)}
+            onSaveICD10={store.saveICD10}
+            onSaveExamination={store.saveExamination}
+            onUpdateMedicalRecord={store.updateMedicalRecord}
+            onPrint={setPrintPayload}
+            onNotify={store.showToast}
+          />
+        )}
+
+        {effectiveTab === 'obat' && (
+          <ObatTab
+            medicines={store.db.obat}
+            transactions={store.db.transaksi}
+            canManage={store.canManageObat}
+            onSaveMedicine={store.saveMedicine}
+            onAddStock={store.addMedicineStock}
+            onDeleteMedicine={store.deleteMedicine}
+          />
+        )}
+
+        {effectiveTab === 'kasir' && (
+          <KasirTab
+            settings={store.db.settings}
+            transactions={store.db.transaksi}
+            onPayTransaction={store.payTransaction}
+            onUpdateTransactionDate={store.updateTransactionDate}
+            onPrint={setPrintPayload}
+            onNotify={store.showToast}
+          />
+        )}
+
+        {effectiveTab === 'lap' && store.isAdmin && (
+          <LaporanTab
+            transactions={store.db.transaksi}
+            medicines={store.db.obat}
+            onNotify={store.showToast}
+          />
+        )}
+
+        {effectiveTab === 'set' && store.isAdmin && (
+          <PengaturanTab
+            db={store.db}
+            currentUser={store.currentUser}
+            onSaveSettings={store.saveSettings}
+            onRestoreDatabase={store.restoreDatabase}
+            onResetSeed={store.resetToSeedData}
+            onAddUser={store.addUser}
+            onUpdateUser={store.updateUser}
+            onDeleteUser={store.deleteUser}
+            onOpenPinModal={handleOpenPinModal}
+            onNotify={store.showToast}
+          />
+        )}
+      </main>
+
+      {/* Modal Ubah / Reset PIN */}
+      <Modal
+        open={Boolean(pinTargetUser)}
+        onClose={() => setPinTargetUser(null)}
+        title={
+          isSelfPinEdit
+            ? 'Ubah PIN Akun Saya'
+            : `Reset PIN: ${pinTargetUser?.nama || ''}`
+        }
+        maxWidth="max-w-sm"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setPinTargetUser(null)}
+              className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleSavePin}
+              className="rounded-lg bg-[#1b6b4a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0f4c35]"
+            >
+              Simpan PIN Baru
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          {isSelfPinEdit && (
+            <div>
+              <label
+                htmlFor="pinLama"
+                className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                PIN Lama
+              </label>
+              <input
+                id="pinLama"
+                type="password"
+                inputMode="numeric"
+                value={oldPin}
+                onChange={(e) => setOldPin(e.target.value.replace(/\D/g, ''))}
+                placeholder="Masukkan PIN lama"
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </div>
+          )}
+          <div>
+            <label
+              htmlFor="pinBaru"
+              className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+            >
+              PIN Baru (min. 4 angka)
+            </label>
+            <input
+              id="pinBaru"
+              type="password"
+              inputMode="numeric"
+              value={newPin}
+              onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
+              placeholder="Contoh: 5678"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="pinBaruKonf"
+              className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+            >
+              Konfirmasi PIN Baru
+            </label>
+            <input
+              id="pinBaruKonf"
+              type="password"
+              inputMode="numeric"
+              value={confirmPin}
+              onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
+              placeholder="Ulangi PIN baru"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            />
+          </div>
+        </div>
+      </Modal>
+
+      <PrintPreviewModal
+        payload={printPayload}
+        settings={store.db.settings}
+        onClose={() => setPrintPayload(null)}
+      />
+
+      <ToastContainer toasts={store.toasts} onDismiss={store.dismissToast} />
+    </div>
+  );
+}

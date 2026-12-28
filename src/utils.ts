@@ -1,0 +1,236 @@
+import { ClinicDatabase, Medicine, Patient, QueueItem, Transaction } from './types';
+
+export const DB_KEY = 'griya_medistra_db_v1';
+
+export function getTodayISO(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function getOffsetISO(daysOffset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function formatISOToID(isoStr: string): string {
+  if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) {
+    return new Date().toLocaleDateString('id-ID');
+  }
+  const [y, m, d] = isoStr.split('-');
+  return new Date(Number(y), Number(m) - 1, Number(d)).toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
+export function formatRupiah(n: number | undefined | null): string {
+  return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
+}
+
+export function waFormat(hp: string): string {
+  const cleaned = (hp || '').replace(/\D/g, '');
+  if (!cleaned) return '';
+  return cleaned.startsWith('0') ? '62' + cleaned.slice(1) : cleaned;
+}
+
+export function toTitleCase(val: string): string {
+  return val.replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+export function formatRegionName(str: string): string {
+  return (str || '').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/**
+ * Ekstraksi nama desa dari alamat lama (contoh: "Desa Kembaran Kulon, RT 001/RW 002, ...")
+ * agar rekap pasien per desa akurat walaupun RT/RW berbeda.
+ */
+export function extractDesaName(patient: Pick<Patient, 'desa' | 'alamat'>): string {
+  if (patient.desa && patient.desa.trim()) {
+    return patient.desa.trim();
+  }
+  const alamat = (patient.alamat || '').trim();
+  if (!alamat) return 'Tidak diisi';
+  const match = alamat.match(/(?:desa|kelurahan|kel\.)\s+([^,]+)/i);
+  if (match && match[1]) {
+    return match[1].trim();
+  }
+  const firstSegment = alamat.split(',')[0]?.trim();
+  return firstSegment || alamat;
+}
+
+function getMaxNumber(values: string[], regex: RegExp): number {
+  let max = 0;
+  for (const v of values) {
+    const m = v.match(regex);
+    if (m && m[1]) {
+      const n = parseInt(m[1], 10);
+      if (!Number.isNaN(n) && n > max) max = n;
+    }
+  }
+  return max;
+}
+
+export function generateNextNoRM(list: Patient[]): string {
+  const next = getMaxNumber(list.map((p) => p.noRM || ''), /RM-(\d+)/i) + 1;
+  return 'RM-' + String(next).padStart(4, '0');
+}
+
+export function generateNextObatKode(list: Medicine[]): string {
+  const next = getMaxNumber(list.map((o) => o.kode || ''), /OBT-(\d+)/i) + 1;
+  return 'OBT-' + String(next).padStart(3, '0');
+}
+
+export function generateNextNota(list: Transaction[]): string {
+  const next = getMaxNumber(list.map((t) => t.nota || ''), /INV-(\d+)/i) + 1;
+  return 'INV-' + String(next).padStart(4, '0');
+}
+
+export function generateNextNoAntrean(list: QueueItem[], isoDate: string): string {
+  const sameDay = list.filter((a) => a.isoDate === isoDate);
+  const next = getMaxNumber(sameDay.map((a) => a.noAntrean || ''), /A-(\d+)/i) + 1;
+  return 'A-' + String(next).padStart(2, '0');
+}
+
+export function escapeCSV(val: string | number): string {
+  const str = String(val ?? '');
+  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function downloadTextFile(filename: string, content: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Normalisasi dan migrasi data lama dari localStorage atau file Backup JSON
+ * agar selalu sesuai struktur terbaru tanpa kehilangan data.
+ */
+export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): ClinicDatabase {
+  if (!raw || typeof raw !== 'object') return fallback;
+  const parsed = raw as Partial<ClinicDatabase>;
+
+  const settings = {
+    nama: parsed.settings?.nama?.trim() || fallback.settings.nama,
+    info: parsed.settings?.info?.trim() || fallback.settings.info,
+    tema: parsed.settings?.tema === 'dark' ? ('dark' as const) : ('light' as const),
+  };
+
+  const users = Array.isArray(parsed.users) && parsed.users.length > 0
+    ? parsed.users.map((u, idx) => ({
+        ...u,
+        id: Number(u.id) || Date.now() + idx,
+        username: String(u.username || '').trim().toLowerCase(),
+        nama: String(u.nama || '').trim() || 'Staf Klinik',
+        role: u.role || 'Resepsionis',
+        pin: String(u.pin || '1234'),
+      }))
+    : [...fallback.users];
+
+  // Pastikan akun role bawaan tersedia jika terhapus pada backup versi sangat lama
+  for (const defUser of fallback.users) {
+    if (
+      (defUser.username === 'admin' || defUser.username === 'kasir' || defUser.username === 'resepsionis') &&
+      !users.some((u) => u.username.toLowerCase() === defUser.username)
+    ) {
+      users.push({ ...defUser, id: Date.now() + Math.floor(Math.random() * 10000) });
+    }
+  }
+
+  const pasien: Patient[] = Array.isArray(parsed.pasien)
+    ? parsed.pasien.map((p, idx) => ({
+        ...p,
+        id: Number(p.id) || Date.now() + idx,
+        noRM: p.noRM || `RM-${String(idx + 1).padStart(4, '0')}`,
+        nik: String(p.nik || ''),
+        nama: String(p.nama || ''),
+        umur: String(p.umur || ''),
+        jk: p.jk === 'Perempuan' ? 'Perempuan' : 'Laki-laki',
+        hp: String(p.hp || ''),
+        alamat: String(p.alamat || ''),
+        desa: p.desa || extractDesaName({ desa: '', alamat: p.alamat || '' }),
+      }))
+    : [];
+
+  const antrean: QueueItem[] = Array.isArray(parsed.antrean)
+    ? parsed.antrean.map((a, idx) => ({
+        ...a,
+        id: Number(a.id) || Date.now() + idx,
+        noAntrean: a.noAntrean || `A-${String(idx + 1).padStart(2, '0')}`,
+        isoDate: a.isoDate || getTodayISO(),
+        status: a.status === 'Selesai' ? 'Selesai' : 'Menunggu',
+      }))
+    : [];
+
+  const obat: Medicine[] = Array.isArray(parsed.obat)
+    ? parsed.obat.map((o, idx) => ({
+        ...o,
+        id: Number(o.id) || Date.now() + idx,
+        kode: o.kode || `OBT-${String(idx + 1).padStart(3, '0')}`,
+        nama: String(o.nama || ''),
+        satuan: String(o.satuan || 'Strip'),
+        harga: Number(o.harga) || 0,
+        stok: Number(o.stok) || 0,
+      }))
+    : [];
+
+  const rm = Array.isArray(parsed.rm)
+    ? parsed.rm.map((r, idx) => ({
+        ...r,
+        id: Number(r.id) || Date.now() + idx,
+        isoDate: r.isoDate || getTodayISO(),
+        tgl: r.tgl || formatISOToID(r.isoDate || getTodayISO()),
+        biayaJasa: r.biayaJasa != null ? Number(r.biayaJasa) : 50000,
+        resepItems: Array.isArray(r.resepItems) ? r.resepItems : [],
+      }))
+    : [];
+
+  const transaksi: Transaction[] = Array.isArray(parsed.transaksi)
+    ? parsed.transaksi.map((t, idx) => {
+        const diskon = Number(t.diskon) || 0;
+        const total = Math.max(0, Number(t.total) || 0);
+        // Migrasi transaksi lama: jika belum punya field subtotal, rekonstruksi subtotal = total + diskon
+        const subtotal = t.subtotal != null ? Math.max(0, Number(t.subtotal) || 0) : total + diskon;
+        return {
+          ...t,
+          id: Number(t.id) || Date.now() + idx,
+          nota: t.nota || `INV-${String(idx + 1).padStart(4, '0')}`,
+          isoDate: t.isoDate || getTodayISO(),
+          tgl: t.tgl || formatISOToID(t.isoDate || getTodayISO()),
+          obatIds: Array.isArray(t.obatIds) ? t.obatIds : [],
+          subtotal,
+          diskon,
+          total: Math.max(0, subtotal - diskon),
+          metode: t.metode || '-',
+          status: t.status === 'Lunas' ? 'Lunas' : t.status === 'BON' ? 'BON' : 'Belum Lunas',
+        };
+      })
+    : [];
+
+  const icd10 = Array.isArray(parsed.icd10) && parsed.icd10.length > 0
+    ? parsed.icd10
+    : [...fallback.icd10];
+
+  return {
+    settings,
+    users,
+    pasien,
+    antrean,
+    obat,
+    rm,
+    transaksi,
+    icd10,
+  };
+}

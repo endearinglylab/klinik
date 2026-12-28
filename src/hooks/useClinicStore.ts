@@ -1,0 +1,961 @@
+import { useCallback, useEffect, useState } from 'react';
+import { createInitialSeedDatabase } from '../seedData';
+import {
+  ClinicDatabase,
+  ClinicSettings,
+  ICD10Item,
+  MedicalRecord,
+  Medicine,
+  Patient,
+  PaymentMethod,
+  PrescriptionItem,
+  StaffUser,
+  ToastMessage,
+  ToastType,
+  UserRole,
+} from '../types';
+import {
+  DB_KEY,
+  extractDesaName,
+  formatISOToID,
+  formatRupiah,
+  generateNextNoAntrean,
+  generateNextNoRM,
+  generateNextNota,
+  generateNextObatKode,
+  getTodayISO,
+  normalizeDatabase,
+} from '../utils';
+
+function loadInitialDB(): ClinicDatabase {
+  const seed = createInitialSeedDatabase();
+  try {
+    const raw = localStorage.getItem(DB_KEY);
+    if (!raw) {
+      localStorage.setItem(DB_KEY, JSON.stringify(seed));
+      return seed;
+    }
+    const parsed = JSON.parse(raw);
+    return normalizeDatabase(parsed, seed);
+  } catch {
+    return seed;
+  }
+}
+
+export function useClinicStore() {
+  const [db, setDb] = useState<ClinicDatabase>(loadInitialDB);
+  const [currentUser, setCurrentUser] = useState<StaffUser | null>(null);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  // Sinkronkan tema dark/light ke root <html> agar Tailwind v4 dark: bekerja penuh
+  useEffect(() => {
+    const isDark = db.settings.tema === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+  }, [db.settings.tema]);
+
+  // Simpan otomatis ke localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(DB_KEY, JSON.stringify(db));
+    } catch {
+      // abaikan jika kuota penyimpanan penuh
+    }
+  }, [db]);
+
+  const showToast = useCallback((text: string, type: ToastType = 'success') => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setToasts((prev) => [...prev.slice(-3), { id, text, type }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3200);
+  }, []);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  // --- Auth ---
+  const login = useCallback(
+    (username: string, pin: string): StaffUser | null => {
+      const u = username.trim().toLowerCase();
+      const p = pin.trim();
+      const found = db.users.find(
+        (x) => x.username.toLowerCase() === u && x.pin === p
+      );
+      if (!found) {
+        showToast('Username atau PIN salah.', 'error');
+        return null;
+      }
+      setCurrentUser(found);
+      showToast(`Selamat datang, ${found.nama} (${found.role}).`, 'success');
+      return found;
+    },
+    [db.users, showToast]
+  );
+
+  const logout = useCallback(() => {
+    setCurrentUser(null);
+    showToast('Anda telah keluar dari sistem.', 'info');
+  }, [showToast]);
+
+  const canManageObat =
+    currentUser?.role === 'Admin' || currentUser?.role === 'Apoteker';
+  const canEditRM =
+    currentUser?.role === 'Admin' || currentUser?.role === 'Dokter';
+  const isAdmin = currentUser?.role === 'Admin';
+
+  // --- Settings & Backup ---
+  const saveSettings = useCallback(
+    (next: ClinicSettings) => {
+      if (currentUser?.role !== 'Admin') {
+        showToast('Hanya Admin yang dapat mengubah pengaturan klinik.', 'error');
+        return false;
+      }
+      setDb((prev) => ({
+        ...prev,
+        settings: {
+          nama: next.nama.trim() || 'Griya Medistra',
+          info: next.info.trim(),
+          tema: next.tema,
+        },
+      }));
+      showToast('Pengaturan klinik disimpan.', 'success');
+      return true;
+    },
+    [currentUser, showToast]
+  );
+
+  const toggleTheme = useCallback(() => {
+    setDb((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        tema: prev.settings.tema === 'dark' ? 'light' : 'dark',
+      },
+    }));
+  }, []);
+
+  const restoreDatabase = useCallback(
+    (raw: unknown): boolean => {
+      if (currentUser?.role !== 'Admin') {
+        showToast('Hanya Admin yang dapat memulihkan backup data.', 'error');
+        return false;
+      }
+      if (!raw || typeof raw !== 'object') {
+        showToast('File backup JSON tidak valid.', 'error');
+        return false;
+      }
+      const obj = raw as Record<string, unknown>;
+      if (!Array.isArray(obj.pasien) || !obj.settings) {
+        showToast('Struktur file backup JSON tidak sesuai.', 'error');
+        return false;
+      }
+      const normalized = normalizeDatabase(raw, createInitialSeedDatabase());
+      setDb(normalized);
+      // Pastikan session user tetap sinkron bila ada perubahan
+      if (currentUser) {
+        const refreshed = normalized.users.find(
+          (u) => u.username.toLowerCase() === currentUser.username.toLowerCase()
+        );
+        if (refreshed) setCurrentUser(refreshed);
+      }
+      showToast('Data berhasil dipulihkan dari Backup JSON.', 'success');
+      return true;
+    },
+    [currentUser, showToast]
+  );
+
+  const resetToSeedData = useCallback(() => {
+    if (currentUser?.role !== 'Admin') {
+      showToast('Hanya Admin yang dapat mereset data contoh.', 'error');
+      return false;
+    }
+    const seed = createInitialSeedDatabase();
+    setDb(seed);
+    const adminRef = seed.users.find((u) => u.id === currentUser.id) || seed.users[0];
+    setCurrentUser(adminRef);
+    showToast('Data berhasil direset ke data contoh awal.', 'info');
+    return true;
+  }, [currentUser, showToast]);
+
+  // --- User Management (Admin only) ---
+  const addUser = useCallback(
+    (payload: { nama: string; role: UserRole; username: string; pin: string }) => {
+      if (currentUser?.role !== 'Admin') {
+        showToast('Hanya Admin yang dapat membuat akun baru.', 'error');
+        return false;
+      }
+      const nama = payload.nama.trim();
+      const username = payload.username.trim().toLowerCase().replace(/\s+/g, '');
+      const pin = payload.pin.trim();
+      if (!nama || !username || pin.length < 4 || !/^\d+$/.test(pin)) {
+        showToast('Lengkapi nama, username, dan PIN angka (minimal 4 digit).', 'error');
+        return false;
+      }
+      if (db.users.some((x) => x.username.toLowerCase() === username)) {
+        showToast('Username sudah digunakan akun lain.', 'error');
+        return false;
+      }
+      const newUser: StaffUser = {
+        id: Date.now(),
+        username,
+        nama,
+        role: payload.role,
+        pin,
+        tglDaftar: getTodayISO(),
+      };
+      setDb((prev) => ({ ...prev, users: [...prev.users, newUser] }));
+      showToast(`Akun ${payload.role} berhasil dibuat.`, 'success');
+      return true;
+    },
+    [currentUser, db.users, showToast]
+  );
+
+  const updateUser = useCallback(
+    (payload: { id: number; nama: string; username: string; role: UserRole }) => {
+      if (currentUser?.role !== 'Admin') {
+        showToast('Hanya Admin yang dapat mengedit akun.', 'error');
+        return false;
+      }
+      const nama = payload.nama.trim();
+      const username = payload.username.trim().toLowerCase().replace(/\s+/g, '');
+      if (!nama || !username) {
+        showToast('Nama dan username wajib diisi.', 'error');
+        return false;
+      }
+      if (
+        db.users.some(
+          (x) => x.username.toLowerCase() === username && x.id !== payload.id
+        )
+      ) {
+        showToast('Username sudah digunakan akun lain.', 'error');
+        return false;
+      }
+      setDb((prev) => ({
+        ...prev,
+        users: prev.users.map((u) =>
+          u.id === payload.id ? { ...u, nama, username, role: payload.role } : u
+        ),
+      }));
+      if (currentUser.id === payload.id) {
+        setCurrentUser((prev) =>
+          prev ? { ...prev, nama, username, role: payload.role } : prev
+        );
+      }
+      showToast(`Data akun ${nama} berhasil diperbarui.`, 'success');
+      return true;
+    },
+    [currentUser, db.users, showToast]
+  );
+
+  const deleteUser = useCallback(
+    (id: number) => {
+      if (currentUser?.role !== 'Admin') {
+        showToast('Hanya Admin yang dapat menghapus akun.', 'error');
+        return false;
+      }
+      if (currentUser.id === id) {
+        showToast('Tidak dapat menghapus akun yang sedang aktif.', 'error');
+        return false;
+      }
+      setDb((prev) => ({ ...prev, users: prev.users.filter((u) => u.id !== id) }));
+      showToast('Akun berhasil dihapus.', 'info');
+      return true;
+    },
+    [currentUser, showToast]
+  );
+
+  const changeUserPin = useCallback(
+    (targetId: number, oldPin: string, newPin: string, confirmPin: string) => {
+      if (currentUser?.role !== 'Admin') {
+        showToast('Hanya Admin yang dapat mengubah atau mereset PIN.', 'error');
+        return false;
+      }
+      const target = db.users.find((u) => u.id === targetId);
+      if (!target) {
+        showToast('Akun tidak ditemukan.', 'error');
+        return false;
+      }
+      const isSelf = targetId === currentUser.id;
+      if (isSelf && oldPin.trim() !== currentUser.pin) {
+        showToast('PIN lama salah.', 'error');
+        return false;
+      }
+      const cleanNew = newPin.trim();
+      if (cleanNew.length < 4 || !/^\d+$/.test(cleanNew)) {
+        showToast('PIN baru harus berupa angka minimal 4 digit.', 'error');
+        return false;
+      }
+      if (cleanNew !== confirmPin.trim()) {
+        showToast('Konfirmasi PIN baru tidak cocok.', 'error');
+        return false;
+      }
+      setDb((prev) => ({
+        ...prev,
+        users: prev.users.map((u) =>
+          u.id === targetId ? { ...u, pin: cleanNew } : u
+        ),
+      }));
+      if (isSelf) {
+        setCurrentUser((prev) => (prev ? { ...prev, pin: cleanNew } : prev));
+      }
+      showToast(`PIN untuk ${target.nama} berhasil diperbarui.`, 'success');
+      return true;
+    },
+    [currentUser, db.users, showToast]
+  );
+
+  // --- Patient Management ---
+  const savePatient = useCallback(
+    (
+      payload: Omit<Patient, 'id' | 'noRM'> & { id?: number },
+      alsoQueue = false
+    ): { ok: boolean; patient?: Patient } => {
+      const nik = payload.nik.trim();
+      const nama = payload.nama.trim();
+      if (!nik || !nama) {
+        showToast('NIK dan Nama Pasien wajib diisi.', 'error');
+        return { ok: false };
+      }
+      if (!/^\d{16}$/.test(nik)) {
+        showToast('NIK harus tepat 16 digit angka.', 'error');
+        return { ok: false };
+      }
+      const dup = db.pasien.find(
+        (p) => p.nik === nik && p.id !== (payload.id ?? -1)
+      );
+      if (dup) {
+        showToast(`NIK sudah terdaftar atas nama ${dup.nama}.`, 'error');
+        return { ok: false };
+      }
+
+      const desaNormalized = extractDesaName({
+        desa: payload.desa,
+        alamat: payload.alamat,
+      });
+
+      let savedPatient: Patient | undefined;
+
+      setDb((prev) => {
+        let nextPasien = prev.pasien;
+        if (payload.id) {
+          nextPasien = prev.pasien.map((p) => {
+            if (p.id !== payload.id) return p;
+            savedPatient = {
+              ...p,
+              nik,
+              nama,
+              umur: payload.umur.trim(),
+              jk: payload.jk,
+              hp: payload.hp.trim(),
+              alamat: payload.alamat.trim(),
+              desa: desaNormalized,
+            };
+            return savedPatient;
+          });
+        } else {
+          const noRM = generateNextNoRM(prev.pasien);
+          savedPatient = {
+            id: Date.now(),
+            noRM,
+            nik,
+            nama,
+            umur: payload.umur.trim(),
+            jk: payload.jk,
+            hp: payload.hp.trim(),
+            alamat: payload.alamat.trim(),
+            desa: desaNormalized,
+          };
+          nextPasien = [savedPatient, ...prev.pasien];
+        }
+
+        let nextAntrean = prev.antrean;
+        if (alsoQueue && savedPatient) {
+          const iso = getTodayISO();
+          const existing = prev.antrean.find(
+            (a) => a.isoDate === iso && a.nik === savedPatient!.nik
+          );
+          if (!existing) {
+            const noAntrean = generateNextNoAntrean(prev.antrean, iso);
+            nextAntrean = [
+              ...prev.antrean,
+              {
+                id: Date.now() + 1,
+                noAntrean,
+                isoDate: iso,
+                pasienId: savedPatient.id,
+                noRM: savedPatient.noRM,
+                nik: savedPatient.nik,
+                nama: savedPatient.nama,
+                hp: savedPatient.hp,
+                keluhan: '-',
+                status: 'Menunggu',
+              },
+            ];
+          }
+        }
+
+        return { ...prev, pasien: nextPasien, antrean: nextAntrean };
+      });
+
+      if (alsoQueue) {
+        const iso = getTodayISO();
+        const alreadyQueued = db.antrean.find(
+          (a) => a.isoDate === iso && a.nik === nik
+        );
+        if (alreadyQueued) {
+          showToast(
+            `Data disimpan. Pasien sudah ada di antrean hari ini (${alreadyQueued.noAntrean}).`,
+            'info'
+          );
+        } else {
+          showToast(`Pasien ${nama} disimpan dan masuk antrean hari ini.`, 'success');
+        }
+      } else {
+        showToast(
+          payload.id
+            ? `Data pasien ${nama} diperbarui.`
+            : `Pasien baru ${nama} berhasil didaftarkan.`,
+          'success'
+        );
+      }
+
+      return { ok: true, patient: savedPatient };
+    },
+    [db.antrean, db.pasien, showToast]
+  );
+
+  const deletePatient = useCallback(
+    (id: number) => {
+      setDb((prev) => ({
+        ...prev,
+        pasien: prev.pasien.filter((p) => p.id !== id),
+      }));
+      showToast('Data pasien dihapus.', 'info');
+    },
+    [showToast]
+  );
+
+  // --- Queue Management ---
+  const addQueueItem = useCallback(
+    (patientId: number, isoDate: string, keluhan: string): boolean => {
+      const p = db.pasien.find((x) => x.id === patientId);
+      if (!p) {
+        showToast('Pilih pasien terlebih dahulu.', 'error');
+        return false;
+      }
+      const targetISO = isoDate || getTodayISO();
+      const dup = db.antrean.find(
+        (a) => a.isoDate === targetISO && a.nik === p.nik && p.nik
+      );
+      if (dup) {
+        showToast(
+          `Pasien sudah ada di antrean tanggal ${formatISOToID(targetISO)} (${dup.noAntrean}).`,
+          'error'
+        );
+        return false;
+      }
+      setDb((prev) => {
+        const noAntrean = generateNextNoAntrean(prev.antrean, targetISO);
+        return {
+          ...prev,
+          antrean: [
+            ...prev.antrean,
+            {
+              id: Date.now(),
+              noAntrean,
+              isoDate: targetISO,
+              pasienId: p.id,
+              noRM: p.noRM,
+              nik: p.nik,
+              nama: p.nama,
+              hp: p.hp,
+              keluhan: keluhan.trim() || '-',
+              status: 'Menunggu',
+            },
+          ],
+        };
+      });
+      showToast(
+        `${p.nama} ditambahkan ke antrean (${formatISOToID(targetISO)}).`,
+        'success'
+      );
+      return true;
+    },
+    [db.antrean, db.pasien, showToast]
+  );
+
+  const deleteQueueItem = useCallback(
+    (id: number) => {
+      setDb((prev) => ({
+        ...prev,
+        antrean: prev.antrean.filter((a) => a.id !== id),
+      }));
+      showToast('Antrean dihapus.', 'info');
+    },
+    [showToast]
+  );
+
+  // --- ICD-10 ---
+  const saveICD10 = useCallback(
+    (item: ICD10Item): boolean => {
+      const kode = item.kode.trim().toUpperCase();
+      const nama = item.nama.trim();
+      if (!kode || !nama) {
+        showToast('Kode dan Nama Penyakit wajib diisi.', 'error');
+        return false;
+      }
+      const pertanyaan = item.pertanyaan.map((s) => s.trim()).filter(Boolean);
+      setDb((prev) => {
+        const idx = prev.icd10.findIndex((i) => i.kode.toUpperCase() === kode);
+        if (idx >= 0) {
+          const updated = [...prev.icd10];
+          updated[idx] = { kode, nama, pertanyaan };
+          return { ...prev, icd10: updated };
+        }
+        return { ...prev, icd10: [...prev.icd10, { kode, nama, pertanyaan }] };
+      });
+      showToast(`Kode ICD-10 ${kode} berhasil disimpan.`, 'success');
+      return true;
+    },
+    [showToast]
+  );
+
+  // --- Medicine & Herbal ---
+  const saveMedicine = useCallback(
+    (payload: {
+      id?: number;
+      nama: string;
+      satuan: string;
+      harga: number;
+      stok: number;
+    }): boolean => {
+      if (!canManageObat) {
+        showToast('Hanya Admin dan Apoteker yang dapat mengelola stok obat.', 'error');
+        return false;
+      }
+      const nama = payload.nama.trim();
+      if (!nama) {
+        showToast('Nama obat / herbal wajib diisi.', 'error');
+        return false;
+      }
+      const dup = db.obat.find(
+        (o) =>
+          o.nama.toLowerCase() === nama.toLowerCase() &&
+          o.id !== (payload.id ?? -1)
+      );
+      if (dup) {
+        showToast(`Item "${nama}" sudah ada di daftar stok.`, 'error');
+        return false;
+      }
+      const clean = {
+        nama,
+        satuan: payload.satuan.trim() || 'Strip',
+        harga: Math.max(0, Number(payload.harga) || 0),
+        stok: Math.max(0, Number(payload.stok) || 0),
+      };
+      setDb((prev) => {
+        if (payload.id) {
+          return {
+            ...prev,
+            obat: prev.obat.map((o) =>
+              o.id === payload.id ? { ...o, ...clean } : o
+            ),
+          };
+        }
+        const kode = generateNextObatKode(prev.obat);
+        return {
+          ...prev,
+          obat: [...prev.obat, { id: Date.now(), kode, ...clean }],
+        };
+      });
+      showToast(
+        payload.id ? `Data "${nama}" diperbarui.` : `Item "${nama}" ditambahkan.`,
+        'success'
+      );
+      return true;
+    },
+    [canManageObat, db.obat, showToast]
+  );
+
+  const addMedicineStock = useCallback(
+    (id: number, qty: number): boolean => {
+      if (!canManageObat) {
+        showToast('Hanya Admin dan Apoteker yang dapat menambah stok.', 'error');
+        return false;
+      }
+      const addQty = Math.floor(Number(qty) || 0);
+      if (addQty <= 0) {
+        showToast('Jumlah stok masuk harus lebih dari 0.', 'error');
+        return false;
+      }
+      const target = db.obat.find((o) => o.id === id);
+      if (!target) return false;
+      setDb((prev) => ({
+        ...prev,
+        obat: prev.obat.map((o) =>
+          o.id === id ? { ...o, stok: Math.max(0, (Number(o.stok) || 0) + addQty) } : o
+        ),
+      }));
+      showToast(
+        `Stok ${target.nama} ditambah +${addQty} (total: ${target.stok + addQty}).`,
+        'success'
+      );
+      return true;
+    },
+    [canManageObat, db.obat, showToast]
+  );
+
+  const deleteMedicine = useCallback(
+    (id: number): boolean => {
+      if (!canManageObat) {
+        showToast('Hanya Admin dan Apoteker yang dapat menghapus stok.', 'error');
+        return false;
+      }
+      const used = db.transaksi.some((t) => (t.obatIds || []).includes(id));
+      if (used) {
+        showToast(
+          'Obat sudah pernah dipakai di transaksi dan tidak dapat dihapus.',
+          'error'
+        );
+        return false;
+      }
+      setDb((prev) => ({
+        ...prev,
+        obat: prev.obat.filter((o) => o.id !== id),
+      }));
+      showToast('Item obat dihapus.', 'info');
+      return true;
+    },
+    [canManageObat, db.transaksi, showToast]
+  );
+
+  // --- Medical Record & Billing Sync ---
+  const saveExamination = useCallback(
+    (payload: {
+      queueId: number;
+      isoDate: string;
+      tensi: string;
+      tb: string;
+      bb: string;
+      s: string;
+      o: string;
+      a: string;
+      p: string;
+      labRingkas: string;
+      biayaJasa: number;
+      resepItems: PrescriptionItem[];
+    }): boolean => {
+      const ant = db.antrean.find((x) => x.id === payload.queueId);
+      if (!ant) {
+        showToast('Pilih pasien dari antrean terlebih dahulu.', 'error');
+        return false;
+      }
+      const diagnosa = payload.a.trim();
+      if (!diagnosa) {
+        showToast('Assessment (A) / Diagnosa wajib diisi.', 'error');
+        return false;
+      }
+
+      // Validasi stok sebelum mutasi
+      for (const item of payload.resepItems) {
+        const med = db.obat.find((o) => o.id === item.id);
+        if (!med || item.qty > med.stok) {
+          showToast(
+            `Stok ${item.nama} tidak mencukupi (sisa: ${med?.stok ?? 0}).`,
+            'error'
+          );
+          return false;
+        }
+      }
+
+      const tglISO = payload.isoDate || getTodayISO();
+      const tglLabel = formatISOToID(tglISO);
+      const biayaJasa = Math.max(0, Number(payload.biayaJasa) || 0);
+      const cleanItems = payload.resepItems.map((k) => ({
+        ...k,
+        sub: (Number(k.harga) || 0) * (Number(k.qty) || 0),
+      }));
+      const totalObat = cleanItems.reduce((sum, k) => sum + k.sub, 0);
+      const subtotal = biayaJasa + totalObat;
+      const resepText = cleanItems
+        .map((k) => `${k.nama} x${k.qty} (${k.dosis || 'Sesuai anjuran'})`)
+        .join('; ');
+
+      const rmId = Date.now();
+      const trxId = rmId + 1;
+
+      setDb((prev) => {
+        const nextObat = prev.obat.map((o) => {
+          const used = cleanItems.find((k) => k.id === o.id);
+          if (!used) return o;
+          return { ...o, stok: Math.max(0, o.stok - used.qty) };
+        });
+
+        const newRM: MedicalRecord = {
+          id: rmId,
+          trxId,
+          tgl: tglLabel,
+          isoDate: tglISO,
+          noRM: ant.noRM,
+          nama: ant.nama,
+          tensi: payload.tensi.trim(),
+          tb: payload.tb.trim(),
+          bb: payload.bb.trim(),
+          s: payload.s.trim(),
+          o: payload.o.trim(),
+          a: diagnosa,
+          p: payload.p.trim(),
+          labRingkas: payload.labRingkas.trim(),
+          biayaJasa,
+          resepItems: cleanItems,
+          resepText,
+        };
+
+        const nota = generateNextNota(prev.transaksi);
+        const newTrx = {
+          id: trxId,
+          nota,
+          tgl: tglLabel,
+          isoDate: tglISO,
+          pasienNoRM: ant.noRM,
+          nama: ant.nama,
+          hp: ant.hp || '',
+          rincian: `Jasa ${formatRupiah(biayaJasa)}${resepText ? ' | Obat: ' + resepText : ''}`,
+          obatIds: cleanItems.map((k) => k.id),
+          resepItems: cleanItems,
+          biayaJasa,
+          subtotal,
+          diskon: 0,
+          total: subtotal,
+          metode: '-' as PaymentMethod,
+          status: 'Belum Lunas' as const,
+        };
+
+        const nextAntrean = prev.antrean.map((a) =>
+          a.id === ant.id ? { ...a, status: 'Selesai' as const } : a
+        );
+
+        return {
+          ...prev,
+          obat: nextObat,
+          rm: [newRM, ...prev.rm],
+          transaksi: [newTrx, ...prev.transaksi],
+          antrean: nextAntrean,
+        };
+      });
+
+      showToast(
+        `Pemeriksaan ${ant.nama} tersimpan & tagihan otomatis dibuat di Kasir.`,
+        'success'
+      );
+      return true;
+    },
+    [db.antrean, db.obat, showToast]
+  );
+
+  const updateMedicalRecord = useCallback(
+    (payload: {
+      id: number;
+      isoDate: string;
+      tensi: string;
+      tb: string;
+      bb: string;
+      s: string;
+      o: string;
+      a: string;
+      p: string;
+      labRingkas: string;
+      biayaJasa: number;
+      resepItems: PrescriptionItem[];
+      resepText: string;
+    }): boolean => {
+      if (!canEditRM) {
+        showToast('Hanya Dokter dan Admin yang dapat mengedit rekam medis.', 'error');
+        return false;
+      }
+      const existing = db.rm.find((r) => r.id === payload.id);
+      if (!existing) return false;
+      const diagnosa = payload.a.trim();
+      if (!diagnosa) {
+        showToast('Assessment (A) / Diagnosa wajib diisi.', 'error');
+        return false;
+      }
+
+      // Hitung delta stok obat (qty baru - qty lama). Positif = butuh stok tambahan.
+      const oldQtyMap = new Map<number, number>();
+      for (const k of existing.resepItems || []) {
+        oldQtyMap.set(k.id, (oldQtyMap.get(k.id) || 0) + (Number(k.qty) || 0));
+      }
+      const cleanItems = payload.resepItems.map((k) => ({
+        ...k,
+        sub: (Number(k.harga) || 0) * (Number(k.qty) || 0),
+      }));
+      const newQtyMap = new Map<number, number>();
+      for (const k of cleanItems) {
+        newQtyMap.set(k.id, (newQtyMap.get(k.id) || 0) + (Number(k.qty) || 0));
+      }
+
+      const affectedIds = new Set<number>([...oldQtyMap.keys(), ...newQtyMap.keys()]);
+      for (const medId of affectedIds) {
+        const delta = (newQtyMap.get(medId) || 0) - (oldQtyMap.get(medId) || 0);
+        if (delta > 0) {
+          const med = db.obat.find((o) => o.id === medId);
+          if (!med || med.stok < delta) {
+            showToast(
+              `Stok ${med?.nama || 'obat'} tidak cukup untuk penambahan ${delta} (sisa: ${med?.stok ?? 0}).`,
+              'error'
+            );
+            return false;
+          }
+        }
+      }
+
+      const tglISO = payload.isoDate || getTodayISO();
+      const tglLabel = formatISOToID(tglISO);
+      const biayaJasa = Math.max(0, Number(payload.biayaJasa) || 0);
+      const totalObat = cleanItems.reduce((sum, k) => sum + k.sub, 0);
+      const newSubtotal = biayaJasa + totalObat;
+      const resepText = payload.resepText.trim();
+
+      let syncedTrx = false;
+      setDb((prev) => {
+        const nextObat = prev.obat.map((o) => {
+          if (!affectedIds.has(o.id)) return o;
+          const delta = (newQtyMap.get(o.id) || 0) - (oldQtyMap.get(o.id) || 0);
+          return { ...o, stok: Math.max(0, o.stok - delta) };
+        });
+
+        const nextRM = prev.rm.map((r) =>
+          r.id === payload.id
+            ? {
+                ...r,
+                isoDate: tglISO,
+                tgl: tglLabel,
+                tensi: payload.tensi.trim(),
+                tb: payload.tb.trim(),
+                bb: payload.bb.trim(),
+                s: payload.s.trim(),
+                o: payload.o.trim(),
+                a: diagnosa,
+                p: payload.p.trim(),
+                labRingkas: payload.labRingkas.trim(),
+                biayaJasa,
+                resepItems: cleanItems,
+                resepText,
+              }
+            : r
+        );
+
+        const nextTrx = prev.transaksi.map((t) => {
+          if (!existing.trxId || t.id !== existing.trxId) return t;
+          syncedTrx = true;
+          const diskon = Number(t.diskon) || 0;
+          return {
+            ...t,
+            isoDate: tglISO,
+            tgl: tglLabel,
+            biayaJasa,
+            resepItems: cleanItems,
+            obatIds: cleanItems.map((k) => k.id),
+            subtotal: newSubtotal,
+            total: Math.max(0, newSubtotal - diskon),
+            rincian: `Jasa ${formatRupiah(biayaJasa)}${resepText ? ' | Obat: ' + resepText : ''}`,
+          };
+        });
+
+        return { ...prev, obat: nextObat, rm: nextRM, transaksi: nextTrx };
+      });
+
+      showToast(
+        syncedTrx
+          ? 'RM, stok obat, dan tagihan Kasir berhasil disinkronkan.'
+          : 'Rekam medis dan stok obat berhasil diperbarui.',
+        'success'
+      );
+      return true;
+    },
+    [canEditRM, db.obat, db.rm, showToast]
+  );
+
+  // --- Cashier ---
+  const payTransaction = useCallback(
+    (id: number, diskonInput: number, metode: PaymentMethod) => {
+      const diskon = Math.max(0, Number(diskonInput) || 0);
+      setDb((prev) => ({
+        ...prev,
+        transaksi: prev.transaksi.map((t) => {
+          if (t.id !== id) return t;
+          const subtotal = t.subtotal != null ? t.subtotal : t.total + (t.diskon || 0);
+          return {
+            ...t,
+            subtotal,
+            diskon: Math.min(diskon, subtotal),
+            total: Math.max(0, subtotal - diskon),
+            metode,
+            status: metode === 'BON' ? 'BON' : 'Lunas',
+          };
+        }),
+      }));
+      showToast(
+        metode === 'BON'
+          ? 'Transaksi dicatat sebagai BON.'
+          : 'Pembayaran berhasil dilunasi.',
+        'success'
+      );
+    },
+    [showToast]
+  );
+
+  const updateTransactionDate = useCallback(
+    (id: number, newISO: string) => {
+      if (!newISO) {
+        showToast('Pilih tanggal terlebih dahulu.', 'error');
+        return false;
+      }
+      const label = formatISOToID(newISO);
+      setDb((prev) => ({
+        ...prev,
+        transaksi: prev.transaksi.map((t) =>
+          t.id === id ? { ...t, isoDate: newISO, tgl: label } : t
+        ),
+      }));
+      showToast(`Tanggal transaksi diperbarui ke ${label}.`, 'success');
+      return true;
+    },
+    [showToast]
+  );
+
+  return {
+    db,
+    currentUser,
+    isAdmin,
+    canManageObat,
+    canEditRM,
+    toasts,
+    showToast,
+    dismissToast,
+    login,
+    logout,
+    saveSettings,
+    toggleTheme,
+    restoreDatabase,
+    resetToSeedData,
+    addUser,
+    updateUser,
+    deleteUser,
+    changeUserPin,
+    savePatient,
+    deletePatient,
+    addQueueItem,
+    deleteQueueItem,
+    saveICD10,
+    saveMedicine,
+    addMedicineStock,
+    deleteMedicine,
+    saveExamination,
+    updateMedicalRecord,
+    payTransaction,
+    updateTransactionDate,
+  };
+}

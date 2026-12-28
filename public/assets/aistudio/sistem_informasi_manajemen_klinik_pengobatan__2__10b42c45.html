@@ -1,0 +1,2774 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Griya Medistra - Sistem Informasi Manajemen Klinik</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #1b6b4a;
+      --primary-dark: #0f4c35;
+      --secondary: rgba(27, 107, 74, 0.1);
+      --accent: #f59e0b;
+      --danger: #dc2626;
+      --info: #0284c7;
+      --wa: #25d366;
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --radius: 12px;
+      --font-family: 'Inter', 'Segoe UI', Tahoma, sans-serif;
+    }
+
+    body.dark {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-alt: #0f172a;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border: #334155;
+      --secondary: rgba(52, 211, 153, 0.16);
+    }
+
+    * { box-sizing: border-box; font-family: var(--font-family); }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* LOCK SCREEN / LOGIN */
+    #lockScreen {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background:
+        linear-gradient(135deg, rgba(15, 76, 53, 0.78) 0%, rgba(15, 23, 42, 0.82) 100%),
+        url('https://images.unsplash.com/photo-1587351021759-3e566b6af7cc?auto=format&fit=crop&w=1800&q=80') center/cover no-repeat;
+    }
+
+    .lock-card {
+      width: 100%;
+      max-width: 420px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      border-radius: 20px;
+      padding: 28px 26px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+      color: #0f172a;
+      animation: fadeUp 0.25s ease-out;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .lock-logo {
+      width: 68px;
+      height: 68px;
+      border-radius: 18px;
+      background: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 12px;
+      padding: 8px;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
+      border: 1px solid #e2e8f0;
+    }
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .header-logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 5px;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+    }
+
+    .lock-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: #e2e8f0;
+      border-radius: 10px;
+      padding: 4px;
+      margin: 18px 0 16px;
+    }
+
+    .lock-tab-btn {
+      border: none;
+      background: transparent;
+      padding: 8px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 13px;
+      color: #475569;
+      cursor: pointer;
+      transition: 0.18s ease;
+    }
+
+    .lock-tab-btn.active {
+      background: #fff;
+      color: var(--primary);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    }
+
+    /* LAYOUT */
+    .app-header {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+      color: #fff;
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .app-header h1 { margin: 0; font-size: 1.25rem; font-weight: 700; }
+    .app-header p { margin: 2px 0 0; font-size: 0.82rem; opacity: 0.9; }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .user-badge {
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .nav-tabs {
+      display: flex;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 16px 0;
+      overflow-x: auto;
+      gap: 4px;
+      scrollbar-width: none;
+    }
+    .nav-tabs::-webkit-scrollbar { display: none; }
+
+    .nav-tab {
+      border: none;
+      background: none;
+      color: var(--text-muted);
+      padding: 11px 15px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      border-radius: 8px 8px 0 0;
+      white-space: nowrap;
+      transition: 0.18s ease;
+    }
+    .nav-tab:hover { color: var(--primary); background: var(--surface-alt); }
+    .nav-tab.active { color: var(--primary); background: var(--secondary); border-bottom-color: var(--primary); }
+
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    .tab-pane { display: none; animation: fadeUp 0.2s ease-out; }
+    .tab-pane.active { display: block; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 16px;
+    }
+
+    .card h2, .card h3 { margin: 0 0 12px; font-size: 1rem; font-weight: 700; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    @media (max-width: 900px) {
+      .grid-4 { grid-template-columns: repeat(2, 1fr); }
+      .grid-3 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .grid-2, .grid-4 { grid-template-columns: 1fr; }
+      .container { padding: 14px; }
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+    }
+    .stat-label { font-size: 0.78rem; color: var(--text-muted); font-weight: 500; margin-bottom: 6px; }
+    .stat-val { font-size: 1.45rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    /* FORM */
+    label { display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 4px; color: var(--text); }
+    input, select, textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.88rem;
+      margin-bottom: 10px;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--secondary);
+    }
+
+    /* BUTTONS */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border: none;
+      border-radius: 9px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+    .btn:hover:not(:disabled) { opacity: 0.92; transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-info { background: var(--info); color: #fff; }
+    .btn-wa { background: var(--wa); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-outline { background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+    .btn-sm { padding: 5px 10px; font-size: 0.76rem; border-radius: 7px; }
+
+    /* TABLE */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      margin-top: 12px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; min-width: 620px; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th {
+      background: var(--surface-alt);
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+    tbody tr:hover { background: var(--secondary); }
+    tbody tr:last-child td { border-bottom: none; }
+
+    /* BADGES */
+    .badge { padding: 3px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; display: inline-block; }
+    .badge-wait { background: #fef3c7; color: #92400e; }
+    .badge-done { background: #d1fae5; color: #065f46; }
+    .badge-bon { background: #fee2e2; color: #991b1b; }
+    .badge-role-admin { background: #dbeafe; color: #1e40af; }
+    .badge-role-dokter { background: #d1fae5; color: #065f46; }
+    .badge-role-apoteker { background: #f3e8ff; color: #6b21a8; }
+    .badge-role-kasir { background: #fef3c7; color: #92400e; }
+    .badge-role-resepsionis { background: #e0f2fe; color: #075985; }
+
+    /* MODAL */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 9000;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal-box {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 520px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .modal-header h3 { margin: 0; font-size: 1.05rem; }
+    .modal-close {
+      border: none;
+      background: var(--surface-alt);
+      color: var(--text);
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    /* ICD-10 Box */
+    .icd-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .icd-q-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 5px 0;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+    .icd-q-item input[type="checkbox"] {
+      width: auto;
+      margin: 3px 0 0;
+    }
+
+    /* TOAST */
+    #toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: var(--primary);
+      color: #fff;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+      display: none;
+      z-index: 10000;
+    }
+
+    /* PRINT */
+    @media print {
+      body * { visibility: hidden; }
+      #printPreviewContent, #printPreviewContent * { visibility: visible; }
+      #printPreviewContent {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: #fff;
+        color: #000;
+        padding: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- LAYAR LOGIN / DAFTAR -->
+  <div id="lockScreen">
+    <div class="lock-card">
+      <div class="lock-logo">
+        <svg viewBox="0 0 200 200" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" aria-label="Logo Griya Medistra">
+          <defs>
+            <linearGradient id="gmCrossGradLogin" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#173e6f"/>
+              <stop offset="60%" stop-color="#173e6f"/>
+              <stop offset="100%" stop-color="#0d9b76"/>
+            </linearGradient>
+          </defs>
+          <!-- Bulan sabit merah -->
+          <path d="M138 24 A84 84 0 1 0 138 176 A66 66 0 1 1 138 24 Z" fill="#e51d25"/>
+          <!-- Palang medis biru-hijau dengan celah di lengan bawah -->
+          <path d="M98 119 L72 119 A18 18 0 0 1 72 83 L98 83 L98 56 A18 18 0 0 1 134 56 L134 83 L160 83 A18 18 0 0 1 160 119 L134 119 L134 146 A18 18 0 0 1 98 146 L98 139" fill="none" stroke="url(#gmCrossGradLogin)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div style="text-align:center;">
+        <h2 id="loginKlinikName" style="margin:0; font-size:1.3rem;">Griya Medistra</h2>
+        <p id="loginKlinikInfo" style="margin:4px 0 0; font-size:0.78rem; color:#475569;">Jl Krida Mulya No 27 Kembaran Kulon Purbalingga | WA: 082332222009</p>
+      </div>
+
+      <!-- FORM LOGIN -->
+      <div id="authLoginForm" style="margin-top:18px;">
+        <label style="color:#0f172a;">Username</label>
+        <input type="text" id="loginUser" placeholder="Masukkan username" autocomplete="off" style="background:#fff; color:#0f172a;">
+        <label style="color:#0f172a;">PIN</label>
+        <input type="password" id="loginPin" placeholder="Masukkan PIN" inputmode="numeric" onkeydown="if(event.key==='Enter') doLogin()" style="background:#fff; color:#0f172a;">
+        <button type="button" class="btn btn-primary" style="width:100%; padding:11px; margin-top:4px;" onclick="doLogin()">Masuk ke Sistem</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HEADER -->
+  <header class="app-header">
+    <div class="header-brand">
+      <div class="header-logo">
+        <svg viewBox="0 0 200 200" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" aria-label="Logo Griya Medistra">
+          <defs>
+            <linearGradient id="gmCrossGradHdr" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#173e6f"/>
+              <stop offset="60%" stop-color="#173e6f"/>
+              <stop offset="100%" stop-color="#0d9b76"/>
+            </linearGradient>
+          </defs>
+          <!-- Bulan sabit merah -->
+          <path d="M138 24 A84 84 0 1 0 138 176 A66 66 0 1 1 138 24 Z" fill="#e51d25"/>
+          <!-- Palang medis biru-hijau dengan celah di lengan bawah -->
+          <path d="M98 119 L72 119 A18 18 0 0 1 72 83 L98 83 L98 56 A18 18 0 0 1 134 56 L134 83 L160 83 A18 18 0 0 1 160 119 L134 119 L134 146 A18 18 0 0 1 98 146 L98 139" fill="none" stroke="url(#gmCrossGradHdr)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1 id="hdrNamaKlinik">Griya Medistra</h1>
+        <p id="hdrInfoKlinik">Jl Krida Mulya No 27 Kembaran Kulon Purbalingga | WA: 082332222009</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span id="hdrUserBadge" class="user-badge">-</span>
+      <button type="button" id="btnHdrUbahPin" class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.14); color:#fff; border-color:rgba(255,255,255,0.3);" onclick="openUbahPinModal()">🔑 Ubah PIN</button>
+      <button type="button" class="btn btn-danger btn-sm" onclick="doLogout()">Keluar</button>
+    </div>
+  </header>
+
+  <!-- NAV TABS -->
+  <nav class="nav-tabs">
+    <button type="button" class="nav-tab active" data-tab="tab-dash" onclick="switchTab('tab-dash', this)">📊 Dashboard & Antrean</button>
+    <button type="button" class="nav-tab" data-tab="tab-pasien" onclick="switchTab('tab-pasien', this)">👥 Data Pasien</button>
+    <button type="button" class="nav-tab" data-tab="tab-rm" onclick="switchTab('tab-rm', this)">🩺 Pemeriksaan & RM</button>
+    <button type="button" class="nav-tab" data-tab="tab-obat" onclick="switchTab('tab-obat', this)">🌿 Stok Obat & Herbal</button>
+    <button type="button" class="nav-tab" data-tab="tab-kasir" onclick="switchTab('tab-kasir', this)">💳 Kasir & Tagihan</button>
+    <button type="button" class="nav-tab" data-tab="tab-lap" id="navTabLap" onclick="switchTab('tab-lap', this)">💰 Laporan Keuangan</button>
+    <button type="button" class="nav-tab" data-tab="tab-set" id="navTabSet" onclick="switchTab('tab-set', this)">⚙️ Pengaturan Klinik</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB DASHBOARD & ANTREAN -->
+    <section id="tab-dash" class="tab-pane active">
+      <div class="grid-4" style="margin-bottom:16px;">
+        <div class="stat-card">
+          <div class="stat-label">Total Pasien</div>
+          <div class="stat-val" id="statPasien">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Antrean Hari Ini</div>
+          <div class="stat-val" id="statAntrean">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Stok Obat Menipis (≤5)</div>
+          <div class="stat-val" id="statStokTipis">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Pendapatan Lunas Hari Ini</div>
+          <div class="stat-val" id="statOmzet">Rp 0</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Tambah Antrean Hari Ini</h3>
+        <div class="grid-4" style="align-items:end;">
+          <div>
+            <label>Tanggal Antrean</label>
+            <input type="date" id="antreanTanggal">
+          </div>
+          <div>
+            <label>Pilih Pasien</label>
+            <select id="antreanPasienSelect"></select>
+          </div>
+          <div>
+            <label>Keluhan Singkat</label>
+            <input type="text" id="antreanKeluhan" placeholder="Contoh: Demam, batuk, kontrol">
+          </div>
+          <div>
+            <button type="button" class="btn btn-primary" style="width:100%; margin-bottom:10px;" onclick="tambahAntrean()">+ Tambah Antrean</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Daftar Antrean Hari Ini</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>No.</th>
+                <th>No. RM</th>
+                <th>NIK</th>
+                <th>Nama Pasien</th>
+                <th>Keluhan</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tabelAntrean"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB DATA PASIEN -->
+    <section id="tab-pasien" class="tab-pane">
+      <div class="card">
+        <h3 id="formPasienTitle">Registrasi Pasien Baru</h3>
+        <input type="hidden" id="editPasienId">
+        <div class="grid-3">
+          <div>
+            <label>NIK (16 Digit Angka) *</label>
+            <input type="text" id="pNik" maxlength="16" inputmode="numeric" placeholder="16 digit NIK" oninput="this.value=this.value.replace(/\D/g,'').slice(0,16)">
+          </div>
+          <div>
+            <label>Nama Lengkap *</label>
+            <input type="text" id="pNama" placeholder="Nama lengkap pasien" oninput="formatTitleCaseInput(this)">
+          </div>
+          <div>
+            <label>Umur</label>
+            <input type="text" id="pUmur" placeholder="Contoh: 35 Tahun">
+          </div>
+          <div>
+            <label>Jenis Kelamin</label>
+            <select id="pJK">
+              <option value="Laki-laki">Laki-laki</option>
+              <option value="Perempuan">Perempuan</option>
+            </select>
+          </div>
+          <div>
+            <label>No. HP / WhatsApp</label>
+            <input type="text" id="pHp" placeholder="08xxxxxxxxxx">
+          </div>
+          <div>
+            <label>Alamat Lengkap (Otomatis dari pilihan)</label>
+            <input type="text" id="pAlamat" placeholder="Pilih wilayah di bawah..." readonly style="background:var(--surface-alt);">
+          </div>
+        </div>
+        <div class="grid-3" style="background:var(--surface-alt); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:12px;">
+          <div>
+            <label>Provinsi</label>
+            <select id="pProv" onchange="onChangeProvinsi()">
+              <option value="">-- Memuat Provinsi... --</option>
+            </select>
+          </div>
+          <div>
+            <label>Kabupaten / Kota</label>
+            <select id="pKab" onchange="onChangeKabupaten()" disabled>
+              <option value="">-- Pilih Provinsi dulu --</option>
+            </select>
+          </div>
+          <div>
+            <label>Kecamatan</label>
+            <select id="pKec" onchange="onChangeKecamatan()" disabled>
+              <option value="">-- Pilih Kab/Kota dulu --</option>
+            </select>
+          </div>
+          <div>
+            <label>Desa / Kelurahan</label>
+            <select id="pDesa" onchange="updateAlamatOtomatis()" disabled>
+              <option value="">-- Pilih Kecamatan dulu --</option>
+            </select>
+          </div>
+          <div>
+            <label>RT</label>
+            <input type="text" id="pRT" maxlength="3" inputmode="numeric" placeholder="001" oninput="this.value=this.value.replace(/\D/g,'').slice(0,3); updateAlamatOtomatis();">
+          </div>
+          <div>
+            <label>RW</label>
+            <input type="text" id="pRW" maxlength="3" inputmode="numeric" placeholder="002" oninput="this.value=this.value.replace(/\D/g,'').slice(0,3); updateAlamatOtomatis();">
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary" onclick="simpanPasien(false)">💾 Simpan Pasien</button>
+          <button type="button" class="btn btn-info" onclick="simpanPasien(true)">🩺 Simpan & Antrekan</button>
+          <button type="button" class="btn btn-outline" onclick="resetFormPasien()">Reset</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <h3 style="margin:0;">Daftar Data Pasien</h3>
+          <input type="text" id="cariPasien" placeholder="Cari Nama / NIK / No. RM..." onkeyup="renderPasien()" style="max-width:280px; margin-bottom:0;">
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>No. RM</th>
+                <th>NIK</th>
+                <th>Nama</th>
+                <th>JK / Umur</th>
+                <th>No. HP</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tabelPasien"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <h3 style="margin:0;">🏘️ Rekap Pasien per Jumlah Desa / Wilayah</h3>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="filterRekapDesa" placeholder="Filter nama desa / wilayah..." onkeyup="renderRekapDesa()" style="max-width:240px; margin-bottom:0;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="exportRekapDesaCSV()">⬇️ Ekspor CSV</button>
+          </div>
+        </div>
+        <div class="table-wrap" style="margin-top:8px;">
+          <table style="min-width:100%;">
+            <thead>
+              <tr>
+                <th style="width:50px;">No.</th>
+                <th>Desa / Alamat</th>
+                <th style="width:140px; text-align:right;">Jumlah Pasien</th>
+                <th style="width:110px; text-align:right;">Persentase</th>
+              </tr>
+            </thead>
+            <tbody id="tabelRekapDesaPasien"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB PEMERIKSAAN & RM -->
+    <section id="tab-rm" class="tab-pane">
+      <div class="card">
+        <h3>Form Pemeriksaan & Rekam Medis (SOAP)</h3>
+        <div class="grid-2">
+          <div>
+            <label>Pilih Pasien dari Antrean</label>
+            <select id="rmAntreanSelect" onchange="pilihAntreanUntukRM()"></select>
+          </div>
+          <div>
+            <label>Tanggal Pemeriksaan</label>
+            <input type="date" id="rmTanggal">
+          </div>
+        </div>
+
+        <!-- PANEL RIWAYAT PENYAKIT PASIEN SAAT ISI RM -->
+        <div id="rmRiwayatBox" style="display:none; background:var(--surface-alt); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <strong id="rmRiwayatTitle" style="font-size:0.88rem; color:var(--primary);">📋 Riwayat Penyakit Pasien</strong>
+            <button type="button" class="btn btn-outline btn-sm" id="btnLihatSemuaRiwayatRM">Lihat Lengkap</button>
+          </div>
+          <div id="rmRiwayatList" style="font-size:0.82rem; max-height:160px; overflow-y:auto;"></div>
+        </div>
+
+        <div class="grid-3">
+          <div><label>Tensi (TD)</label><input type="text" id="rmTensi" placeholder="120/80 mmHg"></div>
+          <div><label>Tinggi Badan (cm)</label><input type="text" id="rmTB" placeholder="165"></div>
+          <div><label>Berat Badan (kg)</label><input type="text" id="rmBB" placeholder="60"></div>
+        </div>
+
+        <!-- ICD-10 -->
+        <div class="icd-box">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <label style="margin:0;">Kode ICD-10 & Daftar Pertanyaan Anamnesis</label>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openTambahICDModal()">+ Tambah Kode ICD-10 Manual</button>
+          </div>
+          <select id="icdSelect" onchange="renderPertanyaanICD()"></select>
+          <div id="icdPertanyaanList"></div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+            <button type="button" class="btn btn-info btn-sm" onclick="masukkanPertanyaanKeS()">➕ Masukkan ke Subjective (S)</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="masukkanDiagnosaKeA()">Set Diagnosa ke Assessment (A)</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div><label>Subjective (S)</label><textarea id="rmS" rows="3" placeholder="Keluhan & hasil anamnesis"></textarea></div>
+          <div><label>Objective (O)</label><textarea id="rmO" rows="3" placeholder="Hasil pemeriksaan fisik"></textarea></div>
+          <div><label>Assessment (A) / Diagnosa *</label><textarea id="rmA" rows="2" placeholder="Diagnosa utama / kode ICD-10 (Wajib diisi)"></textarea></div>
+          <div><label>Plan (P) / Rencana Terapi</label><textarea id="rmP" rows="2" placeholder="Terapi, edukasi, tindak lanjut"></textarea></div>
+        </div>
+
+        <h3 style="margin-top:8px;">Hasil Laboratorium (Isi Sendiri)</h3>
+        <div class="grid-4">
+          <div><label>Gula Sewaktu (GDS)</label><input type="text" id="labGDS"></div>
+          <div><label>Gula Puasa (GDP)</label><input type="text" id="labGDP"></div>
+          <div><label>HbA1c</label><input type="text" id="labHbA1c"></div>
+          <div><label>Trigliserida</label><input type="text" id="labTrig"></div>
+          <div><label>Kolesterol</label><input type="text" id="labKol"></div>
+          <div><label>Asam Urat (AU)</label><input type="text" id="labAU"></div>
+          <div><label>Narkoba</label><input type="text" id="labNarkoba"></div>
+          <div><label>Hepatitis</label><input type="text" id="labHep"></div>
+          <div><label>Gol. Darah (GDA)</label><input type="text" id="labGDA"></div>
+          <div><label>HIV</label><input type="text" id="labHIV"></div>
+          <div style="grid-column: span 2;"><label>Lain-lain</label><input type="text" id="labLain"></div>
+        </div>
+
+        <h3 style="margin-top:8px;">Resep Obat / Herbal</h3>
+        <div style="background:var(--surface-alt); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:12px;">
+          <div class="grid-4" style="align-items:end;">
+            <div>
+              <label>Cari & Pilih Obat</label>
+              <input type="text" id="rmCariObat" placeholder="Ketik nama obat..." onkeyup="renderSelectObatRM()" style="margin-bottom:6px;">
+              <select id="rmObatSelect"></select>
+            </div>
+            <div><label>Qty</label><input type="number" id="rmObatQty" value="1" min="1"></div>
+            <div><label>Dosis / Aturan Pakai</label><input type="text" id="rmObatDosis" placeholder="3x1 sesudah makan"></div>
+            <div><button type="button" class="btn btn-info" style="width:100%; margin-bottom:10px;" onclick="tambahResepKeranjang()">+ Tambah Obat</button></div>
+          </div>
+          <div id="rmKeranjangWrap"></div>
+        </div>
+
+        <div class="grid-2" style="align-items:end;">
+          <div><label>Biaya Jasa / Pemeriksaan (Rp)</label><input type="number" id="rmBiayaJasa" value="50000"></div>
+          <div><button type="button" class="btn btn-primary" style="width:100%; margin-bottom:10px;" onclick="simpanPemeriksaan()">💾 Simpan Pemeriksaan & Kirim ke Kasir</button></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Riwayat Rekam Medis</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Pasien</th>
+                <th>Tanda Vital & Lab</th>
+                <th>Diagnosa (A)</th>
+                <th>Resep</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tabelRM"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB STOK OBAT & HERBAL -->
+    <section id="tab-obat" class="tab-pane">
+      <div class="card" id="cardFormObat">
+        <h3 id="formObatTitle">Tambah Item Obat / Herbal</h3>
+        <input type="hidden" id="editObatId">
+        <div class="grid-4">
+          <div>
+            <label>Nama Obat / Herbal *</label>
+            <input type="text" id="oNama" placeholder="Contoh: Paracetamol 500mg">
+          </div>
+          <div>
+            <label>Satuan</label>
+            <input type="text" id="oSatuan" placeholder="Strip / Botol / Kapsul" value="Strip">
+          </div>
+          <div>
+            <label>Harga Jual (Rp)</label>
+            <input type="number" id="oHarga" placeholder="10000" min="0">
+          </div>
+          <div>
+            <label>Stok Awal</label>
+            <input type="number" id="oStok" placeholder="50" min="0">
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary" onclick="simpanObat()">💾 Simpan Obat</button>
+          <button type="button" class="btn btn-outline" onclick="resetFormObat()">Reset</button>
+        </div>
+      </div>
+
+      <div class="card" id="cardObatReadOnly" style="display:none; background:var(--surface-alt);">
+        <p style="margin:0; font-size:0.85rem; color:var(--text-muted);">🔒 Mode Baca Saja: Hanya <strong>Admin</strong> dan <strong>Apoteker</strong> yang dapat menambah, mengedit, atau menghapus stok obat.</p>
+      </div>
+
+      <div class="card">
+        <h3>Daftar Stok Obat & Herbal</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Kode</th>
+                <th>Nama Obat / Herbal</th>
+                <th>Harga</th>
+                <th>Stok</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tabelObat"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB KASIR & TAGIHAN -->
+    <section id="tab-kasir" class="tab-pane">
+      <div class="card">
+        <h3>💳 Kasir & Tagihan Pasien</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>No. Nota</th>
+                <th>Tanggal</th>
+                <th>Pasien & Rincian</th>
+                <th>Total</th>
+                <th>Metode</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tabelKasir"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB LAPORAN KEUANGAN -->
+    <section id="tab-lap" class="tab-pane">
+      <div class="card">
+        <h3>📄 Rincian Transaksi (Sesuai Filter)</h3>
+        <div class="table-wrap" style="margin-top:8px;">
+          <table>
+            <thead>
+              <tr>
+                <th>No. Nota</th>
+                <th>Tanggal</th>
+                <th>Pasien</th>
+                <th>Rincian</th>
+                <th>Metode</th>
+                <th>Status</th>
+                <th style="text-align:right;">Total</th>
+              </tr>
+            </thead>
+            <tbody id="tabelLapDetailTrx"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB PENGATURAN KLINIK (KHUSUS ADMIN) -->
+    <section id="tab-set" class="tab-pane">
+      <div class="card">
+        <h3>Identitas Klinik & Tampilan</h3>
+        <div class="grid-2">
+          <div><label>Nama Klinik</label><input type="text" id="setNamaKlinik"></div>
+          <div>
+            <label>Tema Aplikasi</label>
+            <select id="setTema">
+              <option value="light">Terang (Default)</option>
+              <option value="dark">Gelap (Slate)</option>
+            </select>
+          </div>
+        </div>
+        <label>Alamat & Kontak</label>
+        <input type="text" id="setInfoKlinik">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary" onclick="simpanPengaturan()">💾 Simpan Pengaturan</button>
+          <button type="button" class="btn btn-info" onclick="backupJSON()">⬇️ Backup Data (.JSON)</button>
+          <label class="btn btn-outline" style="margin:0; cursor:pointer;">
+            ⬆️ Restore Backup (.JSON)
+            <input type="file" accept=".json" onchange="restoreJSON(event)" style="display:none;">
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>📊 Laporan Keuangan (Khusus Admin)</h3>
+        <div class="grid-3" style="margin-bottom:12px;">
+          <div class="stat-card" style="background:var(--surface-alt);">
+            <div class="stat-label">Pendapatan Lunas Hari Ini</div>
+            <div class="stat-val" id="lapOmzetHari">Rp 0</div>
+          </div>
+          <div class="stat-card" style="background:var(--surface-alt);">
+            <div class="stat-label">Total Pendapatan Lunas (Semua)</div>
+            <div class="stat-val" id="lapOmzetTotal">Rp 0</div>
+          </div>
+          <div class="stat-card" style="background:var(--surface-alt);">
+            <div class="stat-label">Total Tagihan BON / Belum Lunas</div>
+            <div class="stat-val" id="lapTotalBon" style="color:var(--danger);">Rp 0</div>
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="exportLaporanCSV()">⬇️ Ekspor Laporan Keuangan (.CSV)</button>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>🩺 Laporan Penyakit Terbanyak</h3>
+          <div class="table-wrap" style="margin-top:8px;">
+            <table style="min-width:100%;">
+              <thead>
+                <tr>
+                  <th>Diagnosa / Penyakit (A)</th>
+                  <th style="width:90px; text-align:right;">Jumlah Kasus</th>
+                </tr>
+              </thead>
+              <tbody id="tabelLapPenyakit"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>🏘️ Jumlah Pasien per Desa / Wilayah</h3>
+          <div class="table-wrap" style="margin-top:8px;">
+            <table style="min-width:100%;">
+              <thead>
+                <tr>
+                  <th>Desa / Alamat</th>
+                  <th style="width:90px; text-align:right;">Jumlah Pasien</th>
+                </tr>
+              </thead>
+              <tbody id="tabelLapDesa"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Manajemen Akun (Admin, Dokter, Apoteker, Kasir, Resepsionis)</h3>
+        <div style="background:var(--surface-alt); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:14px;">
+          <h4 style="margin:0 0 10px; font-size:0.9rem;">+ Tambah Akun Baru (Khusus Admin)</h4>
+          <div class="grid-4" style="align-items:end;">
+            <div>
+              <label>Nama Lengkap *</label>
+              <input type="text" id="regNama" placeholder="Contoh: dr. Budi Santoso" oninput="formatTitleCaseInput(this)" style="margin-bottom:0;">
+            </div>
+            <div>
+              <label>Role / Jabatan</label>
+              <select id="regRole" style="margin-bottom:0;">
+                <option value="Admin">🛡️ Admin</option>
+                <option value="Dokter">🩺 Dokter</option>
+                <option value="Apoteker">💊 Apoteker</option>
+                <option value="Kasir">💳 Kasir</option>
+                <option value="Resepsionis">🗂️ Resepsionis</option>
+              </select>
+            </div>
+            <div>
+              <label>Username *</label>
+              <input type="text" id="regUser" placeholder="Tanpa spasi, huruf kecil" autocomplete="off" style="margin-bottom:0;">
+            </div>
+            <div>
+              <label>PIN (min. 4 angka) *</label>
+              <input type="password" id="regPin" placeholder="Contoh: 1234" inputmode="numeric" style="margin-bottom:0;">
+            </div>
+          </div>
+          <div style="margin-top:10px;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="doRegister()">+ Buat Akun Baru</button>
+          </div>
+        </div>
+
+        <!-- Filter & Urutan Daftar Akun -->
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <label style="margin:0; font-size:0.8rem;">Filter Role:</label>
+            <select id="filterUserRole" onchange="renderUsers()" style="width:auto; margin-bottom:0; padding:6px 10px;">
+              <option value="">Semua Role</option>
+              <option value="Admin">🛡️ Admin</option>
+              <option value="Dokter">🩺 Dokter</option>
+              <option value="Apoteker">💊 Apoteker</option>
+              <option value="Kasir">💳 Kasir</option>
+              <option value="Resepsionis">🗂️ Resepsionis</option>
+            </select>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <label style="margin:0; font-size:0.8rem;">Urutkan:</label>
+            <select id="sortUserBy" onchange="renderUsers()" style="width:auto; margin-bottom:0; padding:6px 10px;">
+              <option value="urutan_asc">Urutan Daftar (Lama → Baru)</option>
+              <option value="urutan_desc">Urutan Daftar (Baru → Lama)</option>
+              <option value="role">Berdasarkan Role</option>
+              <option value="nama">Nama (A → Z)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-wrap" style="margin-top:0;">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:50px;">No.</th>
+                <th>Username</th>
+                <th>Nama</th>
+                <th>Role</th>
+                <th>Tgl Daftar</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tabelUsers"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL EDIT USER (KHUSUS ADMIN) -->
+  <div id="modalEditUser" class="modal-overlay">
+    <div class="modal-box" style="max-width:420px;">
+      <div class="modal-header">
+        <h3>✏️ Edit Akun Pengguna</h3>
+        <button type="button" class="modal-close" onclick="closeModal('modalEditUser')">✕</button>
+      </div>
+      <input type="hidden" id="editUserId">
+      <label>Nama Lengkap *</label>
+      <input type="text" id="editUserNama" placeholder="Nama lengkap" oninput="formatTitleCaseInput(this)">
+      <label>Username *</label>
+      <input type="text" id="editUserUsername" placeholder="Tanpa spasi, huruf kecil" autocomplete="off">
+      <label>Role / Jabatan</label>
+      <select id="editUserRole">
+        <option value="Admin">🛡️ Admin</option>
+        <option value="Dokter">🩺 Dokter</option>
+        <option value="Apoteker">💊 Apoteker</option>
+        <option value="Kasir">💳 Kasir</option>
+        <option value="Resepsionis">🗂️ Resepsionis</option>
+      </select>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modalEditUser')">Batal</button>
+        <button type="button" class="btn btn-primary" onclick="simpanEditUser()">💾 Simpan Perubahan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL UBAH TANGGAL TRANSAKSI -->
+  <div id="modalEditTglTrx" class="modal-overlay">
+    <div class="modal-box" style="max-width:360px;">
+      <div class="modal-header">
+        <h3>📅 Ubah Tanggal Transaksi</h3>
+        <button type="button" class="modal-close" onclick="closeModal('modalEditTglTrx')">✕</button>
+      </div>
+      <input type="hidden" id="editTglTrxId">
+      <label>Pilih Tanggal Baru</label>
+      <input type="date" id="editTglTrxInput">
+      <button type="button" class="btn btn-primary" style="width:100%;" onclick="simpanEditTglTrx()">Simpan Tanggal</button>
+    </div>
+  </div>
+
+  <!-- MODAL PEMBAYARAN KASIR -->
+  <div id="modalBayar" class="modal-overlay">
+    <div class="modal-box" style="max-width:400px;">
+      <div class="modal-header">
+        <h3>💳 Pembayaran Tagihan</h3>
+        <button type="button" class="modal-close" onclick="closeModal('modalBayar')">✕</button>
+      </div>
+      <input type="hidden" id="bayarTrxId">
+      <label>Total Tagihan</label>
+      <input type="text" id="bayarTotalLabel" readonly style="font-weight:700; background:var(--surface-alt);">
+      <label>Diskon (Rp)</label>
+      <input type="number" id="bayarDiskon" value="0" min="0" oninput="hitungKembalian()">
+      <label>Metode Pembayaran</label>
+      <select id="bayarMetode">
+        <option value="Tunai">Tunai</option>
+        <option value="Transfer">Transfer</option>
+        <option value="QRIS">QRIS</option>
+        <option value="BON">BON (Belum Lunas)</option>
+      </select>
+      <label>Uang Diterima (Rp)</label>
+      <input type="number" id="bayarDiterima" value="0" min="0" oninput="hitungKembalian()">
+      <label>Kembalian</label>
+      <input type="text" id="bayarKembalian" readonly style="font-weight:700; background:var(--surface-alt);">
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modalBayar')">Batal</button>
+        <button type="button" class="btn btn-primary" onclick="prosesPembayaran()">✅ Konfirmasi Pembayaran</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL TAMBAH STOK OBAT -->
+  <div id="modalTambahStok" class="modal-overlay">
+    <div class="modal-box" style="max-width:360px;">
+      <div class="modal-header">
+        <h3 id="tambahStokTitle">➕ Tambah Stok Obat</h3>
+        <button type="button" class="modal-close" onclick="closeModal('modalTambahStok')">✕</button>
+      </div>
+      <input type="hidden" id="tambahStokObatId">
+      <p id="tambahStokInfo" style="margin:0 0 10px; font-size:0.85rem; color:var(--text-muted);"></p>
+      <label>Jumlah Stok Masuk</label>
+      <input type="number" id="tambahStokQty" value="10" min="1">
+      <button type="button" class="btn btn-primary" style="width:100%;" onclick="simpanTambahStok()">Simpan Tambahan Stok</button>
+    </div>
+  </div>
+
+  <!-- MODAL EDIT RIWAYAT REKAM MEDIS (KHUSUS DOKTER & ADMIN) -->
+  <div id="modalEditRM" class="modal-overlay">
+    <div class="modal-box" style="max-width:640px;">
+      <div class="modal-header">
+        <h3 id="editRMTitle">✏️ Edit Riwayat Rekam Medis</h3>
+        <button type="button" class="modal-close" onclick="closeModal('modalEditRM')">✕</button>
+      </div>
+      <input type="hidden" id="editRMId">
+      <div class="grid-4">
+        <div>
+          <label>Assessment (A) / Diagnosa *</label>
+          <textarea id="editRMA" rows="2" placeholder="Wajib diisi"></textarea>
+        </div>
+        <div>
+          <label>Plan (P) / Rencana Terapi</label>
+          <textarea id="editRMP" rows="2"></textarea>
+        </div>
+      </div>
+      <label>Hasil Laboratorium</label>
+      <input type="text" id="editRMLab" placeholder="Contoh: GDS: 110, Kol: 190">
+      <div class="grid-2" style="align-items:end; margin-bottom:6px;">
+        <div>
+          <label>Biaya Jasa / Pemeriksaan (Rp)</label>
+          <input type="number" id="editRMBiayaJasa" value="0" min="0" style="margin-bottom:0;">
+        </div>
+        <div>
+          <small style="color:var(--text-muted);">Perubahan obat & biaya jasa akan otomatis disinkronkan ke tagihan di <strong>Kasir</strong>.</small>
+        </div>
+      </div>
+      <label>Tambah / Edit Obat dari Stok ke Resep</label>
+      <div class="grid-3" style="align-items:end; background:var(--surface-alt); border:1px solid var(--border); border-radius:9px; padding:10px; margin-bottom:10px;">
+        <div>
+          <label style="font-size:0.75rem;">Pilih Obat</label>
+          <select id="editRMObatSelect" style="margin-bottom:0;"></select>
+        </div>
+        <div>
+          <label style="font-size:0.75rem;">Qty & Dosis</label>
+          <div style="display:flex; gap:6px;">
+            <input type="number" id="editRMObatQty" value="1" min="1" style="width:64px; margin-bottom:0;">
+            <input type="text" id="editRMObatDosis" placeholder="3x1" style="margin-bottom:0;">
+          </div>
+        </div>
+        <div>
+          <button type="button" class="btn btn-info btn-sm" style="width:100%; height:36px;" onclick="tambahObatKeEditRM()">+ Tambah Obat</button>
+        </div>
+      </div>
+      <div id="editRMKeranjangWrap" style="margin-bottom:10px;"></div>
+      <label>Catatan Resep (Otomatis diperbarui saat obat ditambah/dihapus)</label>
+      <textarea id="editRMResep" rows="2" placeholder="Daftar obat dan dosis"></textarea>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modalEditRM')">Batal</button>
+        <button type="button" class="btn btn-primary" onclick="simpanEditRM()">💾 Simpan Perubahan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL RIWAYAT PENYAKIT PASIEN -->
+  <div id="modalRiwayatPasien" class="modal-overlay">
+    <div class="modal-box" style="max-width:640px;">
+      <div class="modal-header">
+        <h3 id="riwayatPasienTitle">📋 Laporan Riwayat Penyakit</h3>
+        <button type="button" class="modal-close" onclick="closeModal('modalRiwayatPasien')">✕</button>
+      </div>
+      <div id="riwayatPasienContent"></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modalRiwayatPasien')">Tutup</button>
+        <button type="button" class="btn btn-primary" id="btnCetakRiwayatPasien">🖨️ Cetak Laporan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PRINT PREVIEW -->
+  <div id="modalPrint" class="modal-overlay">
+    <div class="modal-box" style="max-width:680px;">
+      <div class="modal-header">
+        <h3 id="printTitle">Preview Cetak</h3>
+        <button type="button" class="modal-close" onclick="closeModal('modalPrint')">✕</button>
+      </div>
+      <div id="printPreviewContent" style="background:#fff; color:#000; padding:16px; border-radius:10px; border:1px solid var(--border);"></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modalPrint')">Tutup</button>
+        <button type="button" class="btn btn-primary" onclick="window.print()">🖨️ Cetak</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    const DB_KEY = 'griya_medistra_db_v1';
+    const DEFAULT_USERS = [
+      { id: 1, username: 'admin', nama: 'Admin Klinik', role: 'Admin', pin: '1234' },
+      { id: 2, username: 'dokter', nama: 'dr. Utama', role: 'Dokter', pin: '1234' },
+      { id: 3, username: 'apoteker', nama: 'Apoteker Klinik', role: 'Apoteker', pin: '1234' },
+      { id: 4, username: 'kasir', nama: 'Kasir Klinik', role: 'Kasir', pin: '1234' },
+      { id: 5, username: 'resepsionis', nama: 'Resepsionis Klinik', role: 'Resepsionis', pin: '1234' }
+    ];
+    const DEFAULT_ICD10 = [
+      { kode: 'J00', nama: 'Common Cold / Nasofaringitis Akut', pertanyaan: ['Apakah pilek atau hidung tersumbat?', 'Apakah disertai batuk atau bersin?', 'Sudah berapa hari dirasakan?'] },
+      { kode: 'K29.7', nama: 'Gastritis / Maag', pertanyaan: ['Apakah nyeri ulu hati atau perih lambung?', 'Apakah disertai mual / kembung?', 'Apakah membaik atau memburuk setelah makan?'] },
+      { kode: 'I10', nama: 'Hipertensi Esensial', pertanyaan: ['Apakah sering pusing atau tengkuk terasa berat?', 'Apakah rutin minum obat tensi?', 'Apakah ada riwayat hipertensi keluarga?'] }
+    ];
+
+    let db = JSON.parse(localStorage.getItem(DB_KEY) || 'null') || {
+      settings: {
+        nama: 'Griya Medistra',
+        info: 'Jl Krida Mulya No 27 Kembaran Kulon Purbalingga | WA: 082332222009',
+        tema: 'light'
+      },
+      users: DEFAULT_USERS,
+      pasien: [],
+      antrean: [],
+      obat: [],
+      rm: [],
+      transaksi: [],
+      icd10: DEFAULT_ICD10
+    };
+    function simpanPasien(langsungAntre = false) {
+      const editId = document.getElementById('editPasienId').value;
+      const nik = document.getElementById('pNik').value.trim();
+      const nama = document.getElementById('pNama').value.trim();
+      if (!nik || !nama) return showToast('NIK dan Nama Pasien wajib diisi!');
+      if (!/^\d{16}$/.test(nik)) return showToast('NIK harus tepat 16 digit angka!');
+
+      const dup = db.pasien.find(p => p.nik === nik && String(p.id) !== String(editId));
+      if (dup) return showToast('NIK sudah terdaftar atas nama ' + dup.nama + '!');
+
+      const data = {
+        nik,
+        nama,
+        umur: document.getElementById('pUmur').value.trim(),
+        jk: document.getElementById('pJK').value,
+        hp: document.getElementById('pHp').value.trim(),
+        alamat: document.getElementById('pAlamat').value.trim()
+      };
+
+      let pasienObj = null;
+      if (editId) {
+        const idx = db.pasien.findIndex(p => String(p.id) === String(editId));
+        if (idx >= 0) {
+          db.pasien[idx] = { ...db.pasien[idx], ...data };
+          pasienObj = db.pasien[idx];
+        }
+        if (!langsungAntre) showToast('Data pasien diperbarui.');
+      } else {
+        const noRM = 'RM-' + String(db.pasien.length + 1).padStart(4, '0');
+        pasienObj = { id: Date.now(), noRM, ...data };
+        db.pasien.push(pasienObj);
+        if (!langsungAntre) showToast('Pasien baru terdaftar (' + noRM + ').');
+      }
+
+      if (langsungAntre && pasienObj) {
+        const iso = getTodayISO();
+        const sudahAntre = db.antrean.find(a => a.isoDate === iso && a.nik === pasienObj.nik && pasienObj.nik);
+        if (sudahAntre) {
+          showToast('Data disimpan. Pasien sudah ada di antrean hari ini (' + sudahAntre.noAntrean + ').');
+        } else {
+          const cnt = db.antrean.filter(a => a.isoDate === iso).length;
+          const noAntrean = 'A-' + String(cnt + 1).padStart(2, '0');
+          db.antrean.push({
+            id: Date.now() + 1,
+            noAntrean,
+            isoDate: iso,
+            pasienId: pasienObj.id,
+            noRM: pasienObj.noRM,
+            nik: pasienObj.nik || '',
+            nama: pasienObj.nama,
+            hp: pasienObj.hp || '',
+            keluhan: '-',
+            status: 'Menunggu'
+          });
+          showToast('Pasien ' + pasienObj.nama + ' disimpan & masuk antrean ' + noAntrean + '!');
+        }
+      }
+
+      resetFormPasien();
+      saveDB();
+      if (langsungAntre) switchTab('tab-dash', null);
+    }
+    if (!db.users.some(u => u.username === 'kasir')) {
+      db.users.push({ id: Date.now() + 1, username: 'kasir', nama: 'Kasir Klinik', role: 'Kasir', pin: '1234' });
+    }
+    if (!db.users.some(u => u.username === 'resepsionis')) {
+      db.users.push({ id: Date.now() + 2, username: 'resepsionis', nama: 'Resepsionis Klinik', role: 'Resepsionis', pin: '1234' });
+    }
+    if (!db.icd10 || !db.icd10.length) db.icd10 = DEFAULT_ICD10;
+    if (!db.rm) db.rm = [];
+
+    let currentUser = null;
+    let keranjangResep = [];
+    let editRMKeranjang = [];
+    function getTodayISO() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+
+    function formatISOToID(isoStr) {
+      if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return new Date().toLocaleDateString('id-ID');
+      const [y, m, d] = isoStr.split('-');
+      return new Date(Number(y), Number(m) - 1, Number(d)).toLocaleDateString('id-ID');
+    }
+
+    function formatRupiah(n) {
+      return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
+    }
+
+    function waFormat(hp) {
+      const c = (hp || '').replace(/\D/g, '');
+      return c.startsWith('0') ? '62' + c.slice(1) : c;
+    }
+
+    function formatTitleCaseInput(el) {
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      el.value = el.value.replace(/\b\w/g, char => char.toUpperCase());
+      if (typeof start === 'number' && typeof end === 'number') {
+        el.setSelectionRange(start, end);
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 2800);
+    }
+
+    function saveDB() {
+      localStorage.setItem(DB_KEY, JSON.stringify(db));
+      renderAll();
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('show');
+    }
+
+    function switchTab(id, btn) {
+      if ((id === 'tab-set' || id === 'tab-lap') && (!currentUser || currentUser.role !== 'Admin')) {
+        return showToast('🔒 Akses ditolak! Hanya Admin yang dapat mengakses menu ini.');
+      }
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
+      const pane = document.getElementById(id);
+      if (pane) pane.classList.add('active');
+      if (btn) {
+        btn.classList.add('active');
+      } else {
+        const match = document.querySelector(`.nav-tab[data-tab="${id}"]`);
+        if (match) match.classList.add('active');
+      }
+      renderAll();
+    }
+
+    /* AUTH */
+    function doLogin() {
+      const u = document.getElementById('loginUser').value.trim().toLowerCase();
+      const p = document.getElementById('loginPin').value.trim();
+      const found = db.users.find(x => x.username.toLowerCase() === u && x.pin === p);
+      if (!found) return showToast('Username atau PIN salah!');
+      currentUser = found;
+      document.getElementById('lockScreen').style.display = 'none';
+      document.getElementById('loginPin').value = '';
+      updateHeaderUser();
+      renderAll();
+      showToast('Selamat datang, ' + found.nama + ' (' + found.role + ')');
+    }
+
+    function doRegister() {
+      if (!currentUser || currentUser.role !== 'Admin') {
+        return showToast('🔒 Hanya Admin yang dapat membuat akun baru!');
+      }
+      const nama = document.getElementById('regNama').value.trim();
+      const role = document.getElementById('regRole').value;
+      const username = document.getElementById('regUser').value.trim().toLowerCase();
+      const pin = document.getElementById('regPin').value.trim();
+      if (!nama || !username || pin.length < 4) return showToast('Lengkapi semua data (PIN minimal 4 angka).');
+      if (db.users.some(x => x.username.toLowerCase() === username)) return showToast('Username sudah digunakan!');
+      db.users.push({ id: Date.now(), username, nama, role, pin, tglDaftar: getTodayISO() });
+      saveDB();
+      document.getElementById('regNama').value = '';
+      document.getElementById('regUser').value = '';
+      document.getElementById('regPin').value = '';
+      showToast('Akun ' + role + ' berhasil dibuat!');
+    }
+
+    function openEditUserModal(id) {
+      if (!currentUser || currentUser.role !== 'Admin') {
+        return showToast('🔒 Hanya Admin yang dapat mengedit akun!');
+      }
+      const u = db.users.find(x => x.id === id);
+      if (!u) return;
+      document.getElementById('editUserId').value = u.id;
+      document.getElementById('editUserNama').value = u.nama || '';
+      document.getElementById('editUserUsername').value = u.username || '';
+      document.getElementById('editUserRole').value = u.role || 'Resepsionis';
+      document.getElementById('modalEditUser').classList.add('show');
+    }
+
+    function simpanEditUser() {
+      if (!currentUser || currentUser.role !== 'Admin') {
+        return showToast('🔒 Hanya Admin yang dapat mengedit akun!');
+      }
+      const id = document.getElementById('editUserId').value;
+      const u = db.users.find(x => String(x.id) === String(id));
+      if (!u) return;
+      const nama = document.getElementById('editUserNama').value.trim();
+      const username = document.getElementById('editUserUsername').value.trim().toLowerCase();
+      const role = document.getElementById('editUserRole').value;
+      if (!nama || !username) return showToast('Nama dan Username wajib diisi!');
+      if (db.users.some(x => x.username.toLowerCase() === username && String(x.id) !== String(id))) {
+        return showToast('Username sudah digunakan akun lain!');
+      }
+      u.nama = nama;
+      u.username = username;
+      u.role = role;
+      if (currentUser && String(currentUser.id) === String(id)) {
+        currentUser = u;
+        updateHeaderUser();
+      }
+      closeModal('modalEditUser');
+      saveDB();
+      showToast('Data akun ' + u.nama + ' berhasil diperbarui!');
+    }
+
+    function renderUsers() {
+      const tblUsers = document.getElementById('tabelUsers');
+      if (!tblUsers) return;
+      const filterRole = document.getElementById('filterUserRole')?.value || '';
+      const sortBy = document.getElementById('sortUserBy')?.value || 'urutan_asc';
+      const roleOrder = { Admin: 1, Dokter: 2, Apoteker: 3, Kasir: 4, Resepsionis: 5 };
+
+      let list = db.users.filter(u => !filterRole || u.role === filterRole);
+      list = [...list].sort((a, b) => {
+        if (sortBy === 'urutan_desc') return (b.id || 0) - (a.id || 0);
+        if (sortBy === 'role') return (roleOrder[a.role] || 99) - (roleOrder[b.role] || 99) || (a.id || 0) - (b.id || 0);
+        if (sortBy === 'nama') return (a.nama || '').localeCompare(b.nama || '');
+        return (a.id || 0) - (b.id || 0);
+      });
+
+      tblUsers.innerHTML = list.length ? list.map((u, idx) => `
+        <tr>
+          <td>${idx + 1}</td>
+          <td><strong>${u.username}</strong></td>
+          <td>${u.nama}</td>
+          <td><span class="badge badge-role-${(u.role || '').toLowerCase()}">${u.role}</span></td>
+          <td><small style="color:var(--text-muted);">${u.tglDaftar ? formatISOToID(u.tglDaftar) : 'Bawaan'}</small></td>
+          <td>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openEditUserModal(${u.id})">✏️ Edit</button>
+            <button type="button" class="btn btn-info btn-sm" onclick="openUbahPinModal(${u.id})">🔑 Reset PIN</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="hapusUser(${u.id})">Hapus</button>
+          </td>
+        </tr>
+      `).join('') : '<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Tidak ada akun pada filter ini.</td></tr>';
+    }
+
+    function doLogout() {
+      currentUser = null;
+      document.getElementById('lockScreen').style.display = 'flex';
+      showToast('Anda telah keluar dari sistem.');
+    }
+
+    function updateHeaderUser() {
+      if (!currentUser) return;
+      const roleIcons = {
+        Admin: '🛡️',
+        Dokter: '🩺',
+        Apoteker: '💊',
+        Kasir: '💳',
+        Resepsionis: '🗂️'
+      };
+      const icon = roleIcons[currentUser.role] || '👤';
+      const badge = document.getElementById('hdrUserBadge');
+      if (badge) badge.textContent = `${icon} ${currentUser.nama} (${currentUser.role})`;
+      const navSet = document.getElementById('navTabSet');
+      if (navSet) navSet.style.display = currentUser.role === 'Admin' ? '' : 'none';
+      const navLap = document.getElementById('navTabLap');
+      if (navLap) navLap.style.display = currentUser.role === 'Admin' ? '' : 'none';
+      const btnPin = document.getElementById('btnHdrUbahPin');
+      if (btnPin) btnPin.style.display = currentUser.role === 'Admin' ? '' : 'none';
+    }
+
+    function openUbahPinModal(targetId) {
+      if (!currentUser || currentUser.role !== 'Admin') {
+        return showToast('🔒 Hanya Admin yang dapat mengubah PIN dan mengelola akun!');
+      }
+      const isSelf = !targetId || (currentUser && targetId === currentUser.id);
+      const targetUser = isSelf ? currentUser : db.users.find(u => u.id === targetId);
+      if (!targetUser) return;
+      document.getElementById('pinTargetUserId').value = targetUser.id;
+      document.getElementById('modalUbahPinTitle').textContent = isSelf
+        ? '🔑 Ubah PIN Akun'
+        : `🔑 Reset PIN: ${targetUser.nama}`;
+      document.getElementById('pinLamaWrap').style.display = isSelf ? 'block' : 'none';
+      document.getElementById('pinLama').value = '';
+      document.getElementById('pinBaru').value = '';
+      document.getElementById('pinBaruKonf').value = '';
+      document.getElementById('modalUbahPin').classList.add('show');
+    }
+
+    function simpanUbahPin() {
+      if (!currentUser || currentUser.role !== 'Admin') {
+        return showToast('🔒 Hanya Admin yang dapat mengubah PIN dan mengelola akun!');
+      }
+      const targetId = document.getElementById('pinTargetUserId').value;
+      const isSelf = String(targetId) === String(currentUser.id);
+      const u = db.users.find(x => String(x.id) === String(targetId));
+      if (!u) return showToast('Akun tidak ditemukan.');
+      const lama = document.getElementById('pinLama').value.trim();
+      const baru = document.getElementById('pinBaru').value.trim();
+      const konf = document.getElementById('pinBaruKonf').value.trim();
+      if (isSelf && lama !== currentUser.pin) return showToast('PIN lama salah!');
+      if (baru.length < 4) return showToast('PIN baru minimal 4 angka.');
+      if (baru !== konf) return showToast('Konfirmasi PIN tidak cocok!');
+      u.pin = baru;
+      if (isSelf) currentUser = u;
+      saveDB();
+      closeModal('modalUbahPin');
+      showToast('PIN berhasil diperbarui!');
+    }
+
+    /* PASIEN */
+    const WILAYAH_API = 'https://www.emsifa.com/api-wilayah-indonesia/api';
+
+    function formatNamaWilayah(str) {
+      return (str || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+    }
+
+    async function loadProvinsi() {
+      const sel = document.getElementById('pProv');
+      if (!sel) return;
+      try {
+        const res = await fetch(`${WILAYAH_API}/provinces.json`);
+        const data = await res.json();
+        sel.innerHTML = '<option value="">-- Pilih Provinsi --</option>' +
+          data.map(p => `<option value="${p.id}" data-nama="${formatNamaWilayah(p.name)}">${formatNamaWilayah(p.name)}</option>`).join('');
+      } catch (e) {
+        sel.innerHTML = '<option value="">-- Gagal memuat (cek koneksi) --</option>';
+      }
+    }
+
+    async function onChangeProvinsi() {
+      const provId = document.getElementById('pProv').value;
+      const selKab = document.getElementById('pKab');
+      const selKec = document.getElementById('pKec');
+      const selDesa = document.getElementById('pDesa');
+      selKec.innerHTML = '<option value="">-- Pilih Kab/Kota dulu --</option>';
+      selKec.disabled = true;
+      selDesa.innerHTML = '<option value="">-- Pilih Kecamatan dulu --</option>';
+      selDesa.disabled = true;
+
+      if (!provId) {
+        selKab.innerHTML = '<option value="">-- Pilih Provinsi dulu --</option>';
+        selKab.disabled = true;
+        updateAlamatOtomatis();
+        return;
+      }
+      selKab.innerHTML = '<option value="">-- Memuat Kab/Kota... --</option>';
+      selKab.disabled = true;
+      try {
+        const res = await fetch(`${WILAYAH_API}/regencies/${provId}.json`);
+        const data = await res.json();
+        selKab.innerHTML = '<option value="">-- Pilih Kab/Kota --</option>' +
+          data.map(k => `<option value="${k.id}" data-nama="${formatNamaWilayah(k.name)}">${formatNamaWilayah(k.name)}</option>`).join('');
+        selKab.disabled = false;
+      } catch (e) {
+        selKab.innerHTML = '<option value="">-- Gagal memuat --</option>';
+      }
+      updateAlamatOtomatis();
+    }
+
+    async function onChangeKabupaten() {
+      const kabId = document.getElementById('pKab').value;
+      const selKec = document.getElementById('pKec');
+      const selDesa = document.getElementById('pDesa');
+      selDesa.innerHTML = '<option value="">-- Pilih Kecamatan dulu --</option>';
+      selDesa.disabled = true;
+
+      if (!kabId) {
+        selKec.innerHTML = '<option value="">-- Pilih Kab/Kota dulu --</option>';
+        selKec.disabled = true;
+        updateAlamatOtomatis();
+        return;
+      }
+      selKec.innerHTML = '<option value="">-- Memuat Kecamatan... --</option>';
+      selKec.disabled = true;
+      try {
+        const res = await fetch(`${WILAYAH_API}/districts/${kabId}.json`);
+        const data = await res.json();
+        selKec.innerHTML = '<option value="">-- Pilih Kecamatan --</option>' +
+          data.map(c => `<option value="${c.id}" data-nama="${formatNamaWilayah(c.name)}">${formatNamaWilayah(c.name)}</option>`).join('');
+        selKec.disabled = false;
+      } catch (e) {
+        selKec.innerHTML = '<option value="">-- Gagal memuat --</option>';
+      }
+      updateAlamatOtomatis();
+    }
+
+    async function onChangeKecamatan() {
+      const kecId = document.getElementById('pKec').value;
+      const selDesa = document.getElementById('pDesa');
+
+      if (!kecId) {
+        selDesa.innerHTML = '<option value="">-- Pilih Kecamatan dulu --</option>';
+        selDesa.disabled = true;
+        updateAlamatOtomatis();
+        return;
+      }
+      selDesa.innerHTML = '<option value="">-- Memuat Desa/Kel... --</option>';
+      selDesa.disabled = true;
+      try {
+        const res = await fetch(`${WILAYAH_API}/villages/${kecId}.json`);
+        const data = await res.json();
+        selDesa.innerHTML = '<option value="">-- Pilih Desa/Kelurahan --</option>' +
+          data.map(d => `<option value="${d.id}" data-nama="${formatNamaWilayah(d.name)}">${formatNamaWilayah(d.name)}</option>`).join('');
+        selDesa.disabled = false;
+      } catch (e) {
+        selDesa.innerHTML = '<option value="">-- Gagal memuat --</option>';
+      }
+      updateAlamatOtomatis();
+    }
+
+    function updateAlamatOtomatis() {
+      const selProv = document.getElementById('pProv');
+      const selKab = document.getElementById('pKab');
+      const selKec = document.getElementById('pKec');
+      const selDesa = document.getElementById('pDesa');
+      const rt = (document.getElementById('pRT').value || '').trim();
+      const rw = (document.getElementById('pRW').value || '').trim();
+
+      const prov = selProv.selectedOptions[0]?.dataset.nama || '';
+      const kab = selKab.selectedOptions[0]?.dataset.nama || '';
+      const kec = selKec.selectedOptions[0]?.dataset.nama || '';
+      const desa = selDesa.selectedOptions[0]?.dataset.nama || '';
+
+      const parts = [];
+      if (desa) parts.push('Desa ' + desa);
+      if (rt || rw) parts.push(`RT ${rt || '-'}/RW ${rw || '-'}`);
+      if (kec) parts.push('Kec. ' + kec);
+      if (kab) parts.push(kab);
+      if (prov) parts.push(prov);
+      document.getElementById('pAlamat').value = parts.join(', ');
+    }
+
+    function simpanPasien() {
+      const editId = document.getElementById('editPasienId').value;
+      const nik = document.getElementById('pNik').value.trim();
+      const nama = document.getElementById('pNama').value.trim();
+      if (!nik || !nama) return showToast('NIK dan Nama Pasien wajib diisi!');
+      if (!/^\d{16}$/.test(nik)) return showToast('NIK harus tepat 16 digit angka!');
+
+      const dup = db.pasien.find(p => p.nik === nik && String(p.id) !== String(editId));
+      if (dup) return showToast('NIK sudah terdaftar atas nama ' + dup.nama + '!');
+
+      const data = {
+        nik,
+        nama,
+        umur: document.getElementById('pUmur').value.trim(),
+        jk: document.getElementById('pJK').value,
+        hp: document.getElementById('pHp').value.trim(),
+        alamat: document.getElementById('pAlamat').value.trim()
+      };
+
+      if (editId) {
+        const idx = db.pasien.findIndex(p => String(p.id) === String(editId));
+        if (idx >= 0) db.pasien[idx] = { ...db.pasien[idx], ...data };
+        showToast('Data pasien diperbarui.');
+      } else {
+        const noRM = 'RM-' + String(db.pasien.length + 1).padStart(4, '0');
+        db.pasien.push({ id: Date.now(), noRM, ...data });
+        showToast('Pasien baru terdaftar (' + noRM + ').');
+      }
+      resetFormPasien();
+      saveDB();
+    }
+
+    function editPasien(id) {
+      const p = db.pasien.find(x => x.id === id);
+      if (!p) return;
+      document.getElementById('formPasienTitle').textContent = 'Edit Data Pasien (' + p.noRM + ')';
+      document.getElementById('editPasienId').value = p.id;
+      document.getElementById('pNik').value = p.nik || '';
+      document.getElementById('pNama').value = p.nama;
+      document.getElementById('pUmur').value = p.umur || '';
+      document.getElementById('pJK').value = p.jk || 'Laki-laki';
+      document.getElementById('pHp').value = p.hp || '';
+      document.getElementById('pAlamat').value = p.alamat || '';
+    }
+
+    function hapusPasien(id) {
+      db.pasien = db.pasien.filter(p => p.id !== id);
+      saveDB();
+      showToast('Data pasien dihapus.');
+    }
+
+    function resetFormPasien() {
+      document.getElementById('formPasienTitle').textContent = 'Registrasi Pasien Baru';
+      document.getElementById('editPasienId').value = '';
+      ['pNik', 'pNama', 'pUmur', 'pHp', 'pAlamat', 'pRT', 'pRW'].forEach(i => {
+        const el = document.getElementById(i);
+        if (el) el.value = '';
+      });
+      const selProv = document.getElementById('pProv');
+      if (selProv) selProv.value = '';
+      const selKab = document.getElementById('pKab');
+      if (selKab) { selKab.innerHTML = '<option value="">-- Pilih Provinsi dulu --</option>'; selKab.disabled = true; }
+      const selKec = document.getElementById('pKec');
+      if (selKec) { selKec.innerHTML = '<option value="">-- Pilih Kab/Kota dulu --</option>'; selKec.disabled = true; }
+      const selDesa = document.getElementById('pDesa');
+      if (selDesa) { selDesa.innerHTML = '<option value="">-- Pilih Kecamatan dulu --</option>'; selDesa.disabled = true; }
+    }
+
+    function renderPasien() {
+      const q = (document.getElementById('cariPasien').value || '').toLowerCase();
+      const list = db.pasien.filter(p =>
+        (p.nama || '').toLowerCase().includes(q) ||
+        (p.nik || '').toLowerCase().includes(q) ||
+        (p.noRM || '').toLowerCase().includes(q)
+      );
+      document.getElementById('tabelPasien').innerHTML = list.length ? list.map(p => `
+        <tr>
+          <td><strong>${p.noRM}</strong></td>
+          <td>${p.nik || '-'}</td>
+          <td><strong>${p.nama}</strong></td>
+          <td>${p.jk || '-'} / ${p.umur || '-'}</td>
+          <td>${p.hp || '-'}</td>
+          <td>
+            <button type="button" class="btn btn-primary btn-sm" onclick="openRiwayatPasien('${p.noRM}')">📋 Riwayat</button>
+            <button type="button" class="btn btn-info btn-sm" onclick="cetakKartuPasien(${p.id})">🪪 Kartu</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="editPasien(${p.id})">Edit</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="hapusPasien(${p.id})">Hapus</button>
+          </td>
+        </tr>
+      `).join('') : '<tr><td colspan="6" style="text-align:center;">Belum ada data pasien.</td></tr>';
+    }
+
+    function openRiwayatPasien(noRM) {
+      const p = db.pasien.find(x => x.noRM === noRM);
+      const list = db.rm.filter(r => r.noRM === noRM);
+      document.getElementById('riwayatPasienTitle').textContent = `📋 Laporan Riwayat Penyakit: ${p ? p.nama : noRM} (${noRM})`;
+      const content = document.getElementById('riwayatPasienContent');
+      const html = `
+        <div style="margin-bottom:12px; font-size:0.84rem; padding:10px; background:var(--surface-alt); border:1px solid var(--border); border-radius:9px;">
+          <strong>Pasien:</strong> ${p ? p.nama : '-'} &nbsp;|&nbsp;
+          <strong>No. RM:</strong> ${noRM} &nbsp;|&nbsp;
+          <strong>NIK:</strong> ${p ? (p.nik || '-') : '-'} &nbsp;|&nbsp;
+          <strong>Total Kunjungan RM:</strong> ${list.length}x
+        </div>
+        ${list.length ? list.map((r, i) => `
+          <div style="border:1px solid var(--border); border-radius:9px; padding:10px 12px; margin-bottom:10px; font-size:0.83rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <strong style="color:var(--primary);">#${list.length - i} — ${r.tgl}</strong>
+              <span class="badge badge-done">${r.a || 'Tanpa Diagnosa'}</span>
+            </div>
+            <div><strong>Tanda Vital:</strong> TD ${r.tensi || '-'} | TB ${r.tb || '-'} cm | BB ${r.bb || '-'} kg</div>
+            ${r.s ? `<div><strong>Keluhan (S):</strong> ${r.s}</div>` : ''}
+            ${r.labRingkas ? `<div><strong>Lab:</strong> ${r.labRingkas}</div>` : ''}
+            ${r.p ? `<div><strong>Terapi/Plan (P):</strong> ${r.p}</div>` : ''}
+            ${r.resepText ? `<div><strong>Resep:</strong> ${r.resepText}</div>` : ''}
+          </div>
+        `).join('') : '<p style="text-align:center; color:var(--text-muted); padding:16px 0;">Belum ada riwayat pemeriksaan / penyakit untuk pasien ini.</p>'}
+      `;
+      content.innerHTML = html;
+      document.getElementById('btnCetakRiwayatPasien').onclick = () => {
+        closeModal('modalRiwayatPasien');
+        openPrint(`Laporan Riwayat Penyakit - ${p ? p.nama : noRM}`, `
+          <h3 style="margin:0; color:#1b6b4a;">${db.settings.nama}</h3>
+          <small style="color:#475569;">${db.settings.info}</small>
+          <hr style="margin:10px 0;">
+          <h4 style="margin:0 0 8px;">Laporan Riwayat Penyakit Pasien</h4>
+          ${html}
+        `);
+      };
+      document.getElementById('modalRiwayatPasien').classList.add('show');
+    }
+
+    /* ANTREAN */
+    function renderSelectPasienAntrean() {
+      document.getElementById('antreanPasienSelect').innerHTML = db.pasien.length
+        ? db.pasien.map(p => `<option value="${p.id}">${p.noRM} - ${p.nama} (${p.nik || '-'})</option>`).join('')
+        : '<option value="">-- Belum ada pasien --</option>';
+    }
+
+    function tambahAntrean() {
+      const pid = document.getElementById('antreanPasienSelect').value;
+      const p = db.pasien.find(x => String(x.id) === String(pid));
+      if (!p) return showToast('Pilih pasien terlebih dahulu!');
+      const iso = document.getElementById('antreanTanggal').value || getTodayISO();
+      const dup = db.antrean.find(a => a.isoDate === iso && a.nik === p.nik && p.nik);
+      if (dup) return showToast('Pasien dengan NIK tersebut sudah masuk antrean pada tanggal ' + formatISOToID(iso) + '!');
+      const cnt = db.antrean.filter(a => a.isoDate === iso).length;
+      db.antrean.push({
+        id: Date.now(),
+        noAntrean: 'A-' + String(cnt + 1).padStart(2, '0'),
+        isoDate: iso,
+        pasienId: p.id,
+        noRM: p.noRM,
+        nik: p.nik || '',
+        nama: p.nama,
+        hp: p.hp || '',
+        keluhan: document.getElementById('antreanKeluhan').value.trim() || '-',
+        status: 'Menunggu'
+      });
+      document.getElementById('antreanKeluhan').value = '';
+      saveDB();
+      showToast('Pasien berhasil ditambahkan ke antrean (' + formatISOToID(iso) + ').');
+    }
+
+    function periksaDariAntrean(id) {
+      switchTab('tab-rm', null);
+      document.getElementById('rmAntreanSelect').value = id;
+      pilihAntreanUntukRM();
+    }
+
+    function hapusAntrean(id) {
+      db.antrean = db.antrean.filter(x => x.id !== id);
+      saveDB();
+      showToast('Antrean dihapus.');
+    }
+
+    /* ICD-10 */
+    function renderSelectICD10() {
+      const sel = document.getElementById('icdSelect');
+      if (!sel) return;
+      const currentVal = sel.value;
+      sel.innerHTML = db.icd10.map(item =>
+        `<option value="${item.kode}">${item.kode} - ${item.nama}</option>`
+      ).join('');
+      if (currentVal && db.icd10.some(i => i.kode === currentVal)) sel.value = currentVal;
+      renderPertanyaanICD();
+    }
+
+    function renderPertanyaanICD() {
+      const kode = document.getElementById('icdSelect').value;
+      const item = db.icd10.find(i => i.kode === kode);
+      const listEl = document.getElementById('icdPertanyaanList');
+      if (!item || !item.pertanyaan || !item.pertanyaan.length) {
+        listEl.innerHTML = '<small style="color:var(--text-muted);">Belum ada pertanyaan untuk kode ini.</small>';
+        return;
+      }
+      listEl.innerHTML = item.pertanyaan.map((q, idx) => `
+        <label class="icd-q-item">
+          <input type="checkbox" class="icd-chk" value="${q.replace(/"/g, '&quot;')}">
+          <span>${idx + 1}. ${q}</span>
+        </label>
+      `).join('');
+    }
+
+    function masukkanPertanyaanKeS() {
+      const checked = Array.from(document.querySelectorAll('.icd-chk:checked')).map(c => '- ' + c.value);
+      if (!checked.length) return showToast('Centang minimal satu pertanyaan terlebih dahulu.');
+      const el = document.getElementById('rmS');
+      el.value = (el.value ? el.value + '\n' : '') + checked.join('\n');
+      showToast('Pertanyaan anamnesis dimasukkan ke Subjective (S).');
+    }
+
+    function masukkanDiagnosaKeA() {
+      const kode = document.getElementById('icdSelect').value;
+      const item = db.icd10.find(i => i.kode === kode);
+      if (!item) return;
+      document.getElementById('rmA').value = `${item.kode} - ${item.nama}`;
+      showToast('Diagnosa ICD-10 diset ke Assessment (A).');
+    }
+
+    function openTambahICDModal() {
+      document.getElementById('newICDKode').value = '';
+      document.getElementById('newICDNama').value = '';
+      document.getElementById('newICDList').value = '';
+      document.getElementById('modalTambahICD').classList.add('show');
+    }
+
+    function simpanICDManual() {
+      const kode = document.getElementById('newICDKode').value.trim().toUpperCase();
+      const nama = document.getElementById('newICDNama').value.trim();
+      const list = document.getElementById('newICDList').value.split('\n').map(s => s.trim()).filter(Boolean);
+      if (!kode || !nama) return showToast('Kode dan Nama Penyakit wajib diisi!');
+      const idx = db.icd10.findIndex(i => i.kode === kode);
+      if (idx >= 0) db.icd10[idx] = { kode, nama, pertanyaan: list };
+      else db.icd10.push({ kode, nama, pertanyaan: list });
+      saveDB();
+      document.getElementById('icdSelect').value = kode;
+      renderPertanyaanICD();
+      closeModal('modalTambahICD');
+      showToast('Kode ICD-10 ' + kode + ' disimpan!');
+    }
+
+    /* PEMERIKSAAN & RM */
+    function canEditRM() {
+      return currentUser && (currentUser.role === 'Admin' || currentUser.role === 'Dokter');
+    }
+
+    function openEditRMModal(id) {
+      if (!canEditRM()) return showToast('🔒 Hanya Dokter dan Admin yang dapat mengedit riwayat rekam medis!');
+      const r = db.rm.find(x => x.id === id);
+      if (!r) return;
+      document.getElementById('editRMId').value = r.id;
+      document.getElementById('editRMTitle').textContent = `✏️ Edit RM: ${r.nama} (${r.noRM})`;
+      document.getElementById('editRMTgl').value = r.isoDate || getTodayISO();
+      document.getElementById('editRMTensi').value = r.tensi || '';
+      document.getElementById('editRMTB').value = r.tb || '';
+      document.getElementById('editRMBB').value = r.bb || '';
+      document.getElementById('editRMS').value = r.s || '';
+      document.getElementById('editRMO').value = r.o || '';
+      document.getElementById('editRMA').value = r.a || '';
+      document.getElementById('editRMP').value = r.p || '';
+      document.getElementById('editRMLab').value = r.labRingkas || '';
+      document.getElementById('editRMBiayaJasa').value = r.biayaJasa != null ? r.biayaJasa : 50000;
+      document.getElementById('editRMResep').value = r.resepText || '';
+      editRMKeranjang = Array.isArray(r.resepItems) ? r.resepItems.map(item => ({ ...item })) : [];
+      renderEditRMKeranjang();
+      const selObat = document.getElementById('editRMObatSelect');
+      if (selObat) {
+        selObat.innerHTML = db.obat.length
+          ? db.obat.map(o => `<option value="${o.id}">${o.nama} (Stok: ${o.stok} - ${formatRupiah(o.harga)})</option>`).join('')
+          : '<option value="">-- Belum ada stok obat --</option>';
+      }
+      document.getElementById('editRMObatQty').value = 1;
+      document.getElementById('editRMObatDosis').value = '';
+      document.getElementById('modalEditRM').classList.add('show');
+    }
+
+    function renderEditRMKeranjang() {
+      const wrap = document.getElementById('editRMKeranjangWrap');
+      if (!wrap) return;
+      wrap.innerHTML = editRMKeranjang.length ? editRMKeranjang.map((k, idx) => `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 8px; border:1px solid var(--border); border-radius:7px; margin-bottom:4px; font-size:0.82rem; background:var(--surface);">
+          <span><strong>${k.nama}</strong> x${k.qty} (${k.dosis || 'Sesuai anjuran'}) — <strong>${formatRupiah(k.sub)}</strong></span>
+          <button type="button" class="btn btn-danger btn-sm" onclick="hapusObatDariEditRM(${idx})">✕</button>
+        </div>
+      `).join('') : '<small style="color:var(--text-muted);">Belum ada item obat terstruktur pada RM ini (tambahkan dari atas untuk sinkronisasi harga otomatis).</small>';
+    }
+
+    function tambahObatKeEditRM() {
+      const oid = document.getElementById('editRMObatSelect').value;
+      const qty = parseInt(document.getElementById('editRMObatQty').value) || 1;
+      const dosis = document.getElementById('editRMObatDosis').value.trim() || 'Sesuai anjuran';
+      const o = db.obat.find(x => String(x.id) === String(oid));
+      if (!o) return showToast('Pilih obat dari daftar terlebih dahulu!');
+      const ex = editRMKeranjang.find(k => k.id === o.id);
+      if (ex) {
+        ex.qty += qty;
+        ex.dosis = dosis;
+        ex.harga = o.harga;
+        ex.sub = ex.qty * ex.harga;
+      } else {
+        editRMKeranjang.push({ id: o.id, nama: o.nama, harga: o.harga, qty, dosis, sub: o.harga * qty });
+      }
+      document.getElementById('editRMResep').value = editRMKeranjang.map(k => `${k.nama} x${k.qty} (${k.dosis})`).join('; ');
+      renderEditRMKeranjang();
+      document.getElementById('editRMObatQty').value = 1;
+      document.getElementById('editRMObatDosis').value = '';
+      showToast('Obat ditambahkan ke resep RM (klik Simpan Perubahan untuk sinkronisasi ke Kasir).');
+    }
+
+    function hapusObatDariEditRM(idx) {
+      editRMKeranjang.splice(idx, 1);
+      document.getElementById('editRMResep').value = editRMKeranjang.map(k => `${k.nama} x${k.qty} (${k.dosis})`).join('; ');
+      renderEditRMKeranjang();
+    }
+
+    function simpanEditRM() {
+      if (!canEditRM()) return showToast('🔒 Hanya Dokter dan Admin yang dapat mengedit riwayat rekam medis!');
+      const id = document.getElementById('editRMId').value;
+      const r = db.rm.find(x => String(x.id) === String(id));
+      if (!r) return;
+      const diagnosa = document.getElementById('editRMA').value.trim();
+      if (!diagnosa) return showToast('⚠️ Assessment (A) / Diagnosa wajib diisi!');
+
+      const tglISO = document.getElementById('editRMTgl').value || getTodayISO();
+      const biayaJasa = parseInt(document.getElementById('editRMBiayaJasa').value) || 0;
+      const resepText = document.getElementById('editRMResep').value.trim();
+
+      r.isoDate = tglISO;
+      r.tgl = formatISOToID(tglISO);
+      r.tensi = document.getElementById('editRMTensi').value.trim();
+      r.tb = document.getElementById('editRMTB').value.trim();
+      r.bb = document.getElementById('editRMBB').value.trim();
+      r.s = document.getElementById('editRMS').value.trim();
+      r.o = document.getElementById('editRMO').value.trim();
+      r.a = diagnosa;
+      r.p = document.getElementById('editRMP').value.trim();
+      r.labRingkas = document.getElementById('editRMLab').value.trim();
+      r.biayaJasa = biayaJasa;
+      r.resepItems = editRMKeranjang.map(item => ({ ...item }));
+      r.resepText = resepText;
+
+      // Sinkronisasi otomatis ke transaksi di Kasir & Tagihan
+      const trx = db.transaksi.find(t => (r.trxId && t.id === r.trxId) || (t.nama === r.nama && t.isoDate === r.isoDate));
+      if (trx) {
+        const totalObat = editRMKeranjang.reduce((s, k) => s + (Number(k.sub) || (Number(k.harga) * Number(k.qty))), 0);
+        const newSubtotal = biayaJasa + totalObat;
+        const diskon = Number(trx.diskon) || 0;
+        trx.total = Math.max(0, newSubtotal - diskon);
+        trx.obatIds = editRMKeranjang.map(k => k.id);
+        trx.rincian = `Jasa ${formatRupiah(biayaJasa)}${resepText ? ' | Obat: ' + resepText : ''}`;
+      }
+
+      closeModal('modalEditRM');
+      saveDB();
+      showToast(trx ? 'RM diperbarui & harga di Kasir otomatis disinkronkan!' : 'Riwayat rekam medis berhasil diperbarui!');
+    }
+
+    function renderPemeriksaan() {
+      const menunggu = db.antrean.filter(a => a.status !== 'Selesai');
+      const selAnt = document.getElementById('rmAntreanSelect');
+      if (selAnt) {
+        selAnt.innerHTML =
+          '<option value="">-- Pilih Pasien dari Antrean --</option>' +
+          menunggu.map(a => `<option value="${a.id}">${a.noAntrean} - ${a.nama} (${a.noRM})</option>`).join('');
+      }
+
+      renderSelectObatRM();
+      renderSelectICD10();
+
+      const bolehEdit = canEditRM();
+      const tblRM = document.getElementById('tabelRM');
+      if (tblRM) {
+        tblRM.innerHTML = db.rm.length ? db.rm.map(r => `
+        <tr>
+          <td>${r.tgl}</td>
+          <td><strong>${r.nama}</strong><br><small style="color:var(--text-muted);">${r.noRM}</small></td>
+          <td><small>TD: ${r.tensi || '-'} | TB: ${r.tb || '-'} | BB: ${r.bb || '-'}${r.labRingkas ? '<br>Lab: ' + r.labRingkas : ''}</small></td>
+          <td>${r.a || '-'}</td>
+          <td><small>${r.resepText || '-'}</small></td>
+          <td>
+            ${bolehEdit ? `<button type="button" class="btn btn-info btn-sm" onclick="openEditRMModal(${r.id})">✏️ Edit</button>` : ''}
+            <button type="button" class="btn btn-outline btn-sm" onclick="cetakResume(${r.id})">🖨️ Resume</button>
+          </td>
+        </tr>
+        `).join('') : '<tr><td colspan="6" style="text-align:center;">Belum ada riwayat rekam medis.</td></tr>';
+      }
+    }
+
+    function renderSelectObatRM() {
+      const q = (document.getElementById('rmCariObat').value || '').toLowerCase();
+      const list = db.obat.filter(o => o.stok > 0 && o.nama.toLowerCase().includes(q));
+      document.getElementById('rmObatSelect').innerHTML = list.length
+        ? list.map(o => `<option value="${o.id}">${o.nama} (Stok: ${o.stok} - ${formatRupiah(o.harga)})</option>`).join('')
+        : '<option value="">-- Obat tidak ditemukan --</option>';
+    }
+
+    function tambahResepKeranjang() {
+      const oid = document.getElementById('rmObatSelect').value;
+      const qty = parseInt(document.getElementById('rmObatQty').value) || 1;
+      const dosis = document.getElementById('rmObatDosis').value.trim() || 'Sesuai anjuran';
+      const o = db.obat.find(x => String(x.id) === String(oid));
+      if (!o) return showToast('Pilih obat terlebih dahulu!');
+      const ex = keranjangResep.find(k => k.id === o.id);
+      if ((ex ? ex.qty : 0) + qty > o.stok) return showToast('Stok tidak mencukupi! Sisa: ' + o.stok);
+      if (ex) { ex.qty += qty; ex.dosis = dosis; ex.sub = ex.qty * ex.harga; }
+      else keranjangResep.push({ id: o.id, nama: o.nama, harga: o.harga, qty, dosis, sub: o.harga * qty });
+      document.getElementById('rmObatQty').value = 1;
+      document.getElementById('rmObatDosis').value = '';
+      renderKeranjangResep();
+    }
+
+    function hapusResepKeranjang(id) {
+      keranjangResep = keranjangResep.filter(k => k.id !== id);
+      renderKeranjangResep();
+    }
+
+    function renderKeranjangResep() {
+      const wrap = document.getElementById('rmKeranjangWrap');
+      wrap.innerHTML = keranjangResep.length ? keranjangResep.map(k => `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px dashed var(--border);">
+          <span><strong>${k.nama}</strong> x${k.qty} (${k.dosis}) — ${formatRupiah(k.sub)}</span>
+          <button type="button" class="btn btn-danger btn-sm" onclick="hapusResepKeranjang(${k.id})">✕</button>
+        </div>
+      `).join('') : '<small style="color:var(--text-muted);">Belum ada obat ditambahkan ke resep.</small>';
+    }
+
+    function simpanPemeriksaan() {
+      const aid = document.getElementById('rmAntreanSelect').value;
+      const a = db.antrean.find(x => String(x.id) === String(aid));
+      if (!a) return showToast('Pilih pasien dari antrean terlebih dahulu!');
+      const diagnosa = document.getElementById('rmA').value.trim();
+      if (!diagnosa) return showToast('⚠️ Assessment (A) / Diagnosa wajib diisi!');
+
+      const labItems = [
+        ['GDS', 'labGDS'], ['GDP', 'labGDP'], ['HbA1c', 'labHbA1c'], ['Trig', 'labTrig'],
+        ['Kol', 'labKol'], ['AU', 'labAU'], ['Narkoba', 'labNarkoba'], ['Hep', 'labHep'],
+        ['GDA', 'labGDA'], ['HIV', 'labHIV'], ['Lain', 'labLain']
+      ].map(([label, id]) => {
+        const val = document.getElementById(id).value.trim();
+        return val ? `${label}: ${val}` : '';
+      }).filter(Boolean).join(', ');
+
+      const totalObat = keranjangResep.reduce((s, k) => {
+        const st = db.obat.find(o => o.id === k.id);
+        if (st) st.stok = Math.max(0, st.stok - k.qty);
+        return s + k.sub;
+      }, 0);
+      const biayaJasa = parseInt(document.getElementById('rmBiayaJasa').value) || 0;
+      const total = biayaJasa + totalObat;
+      const resepText = keranjangResep.map(k => `${k.nama} x${k.qty} (${k.dosis})`).join('; ');
+      const tglISO = document.getElementById('rmTanggal').value || getTodayISO();
+      const tglLabel = formatISOToID(tglISO);
+      const trxId = Date.now() + 1;
+
+      const rmEntry = {
+        id: Date.now(),
+        trxId,
+        tgl: tglLabel,
+        isoDate: tglISO,
+        noRM: a.noRM,
+        nama: a.nama,
+        tensi: document.getElementById('rmTensi').value.trim(),
+        tb: document.getElementById('rmTB').value.trim(),
+        bb: document.getElementById('rmBB').value.trim(),
+        s: document.getElementById('rmS').value.trim(),
+        o: document.getElementById('rmO').value.trim(),
+        a: diagnosa,
+        p: document.getElementById('rmP').value.trim(),
+        labRingkas: labItems,
+        biayaJasa,
+        resepItems: keranjangResep.map(k => ({ ...k })),
+        resepText
+      };
+      db.rm.unshift(rmEntry);
+
+      db.transaksi.unshift({
+        id: trxId,
+        nota: 'INV-' + String(db.transaksi.length + 1).padStart(4, '0'),
+        tgl: rmEntry.tgl,
+        isoDate: tglISO,
+        nama: a.nama,
+        hp: a.hp || '',
+        rincian: `Jasa ${formatRupiah(biayaJasa)}${resepText ? ' | Obat: ' + resepText : ''}`,
+        obatIds: keranjangResep.map(k => k.id),
+        total,
+        diskon: 0,
+        metode: '-',
+        status: 'Belum Lunas'
+      });
+
+      a.status = 'Selesai';
+      keranjangResep = [];
+      ['rmTensi', 'rmTB', 'rmBB', 'rmS', 'rmO', 'rmA', 'rmP',
+       'labGDS', 'labGDP', 'labHbA1c', 'labTrig', 'labKol', 'labAU',
+       'labNarkoba', 'labHep', 'labGDA', 'labHIV', 'labLain'].forEach(i => document.getElementById(i).value = '');
+      renderKeranjangResep();
+      saveDB();
+      showToast('Pemeriksaan tersimpan & tagihan otomatis dibuat di Kasir!');
+    }
+
+    /* OBAT & HERBAL */
+    function canManageObat() {
+      return currentUser && (currentUser.role === 'Admin' || currentUser.role === 'Apoteker');
+    }
+
+    function simpanObat() {
+      if (!canManageObat()) return showToast('🔒 Hanya Admin dan Apoteker yang dapat mengelola stok obat!');
+      const editId = document.getElementById('editObatId').value;
+      const nama = document.getElementById('oNama').value.trim();
+      if (!nama) return showToast('Nama obat wajib diisi!');
+      const dup = db.obat.find(o => o.nama.toLowerCase() === nama.toLowerCase() && String(o.id) !== String(editId));
+      if (dup) return showToast('Item obat "' + nama + '" sudah ada!');
+
+      const data = {
+        nama,
+        satuan: document.getElementById('oSatuan').value.trim() || 'Strip',
+        harga: parseInt(document.getElementById('oHarga').value) || 0,
+        stok: parseInt(document.getElementById('oStok').value) || 0
+      };
+      if (editId) {
+        const idx = db.obat.findIndex(o => String(o.id) === String(editId));
+        if (idx >= 0) db.obat[idx] = { ...db.obat[idx], ...data };
+        showToast('Data obat diperbarui.');
+      } else {
+        db.obat.push({ id: Date.now(), kode: 'OBT-' + String(db.obat.length + 1).padStart(3, '0'), ...data });
+        showToast('Obat baru ditambahkan.');
+      }
+      resetFormObat();
+      saveDB();
+    }
+
+    function editObat(id) {
+      if (!canManageObat()) return showToast('🔒 Hanya Admin dan Apoteker yang dapat mengedit stok obat!');
+      const o = db.obat.find(x => x.id === id);
+      if (!o) return;
+      document.getElementById('formObatTitle').textContent = 'Edit Obat (' + o.kode + ')';
+      document.getElementById('editObatId').value = o.id;
+      document.getElementById('oNama').value = o.nama;
+      document.getElementById('oSatuan').value = o.satuan || 'Strip';
+      document.getElementById('oHarga').value = o.harga;
+      document.getElementById('oStok').value = o.stok;
+    }
+
+    function hapusObat(id) {
+      if (!canManageObat()) return showToast('🔒 Hanya Admin dan Apoteker yang dapat menghapus stok obat!');
+      const dipakai = db.transaksi.some(t => (t.obatIds || []).includes(id));
+      if (dipakai) return showToast('Obat sudah pernah dipakai di transaksi dan tidak bisa dihapus!');
+      db.obat = db.obat.filter(o => o.id !== id);
+      saveDB();
+      showToast('Item obat dihapus.');
+    }
+
+    function openTambahStokModal(id) {
+      if (!canManageObat()) return showToast('🔒 Hanya Admin dan Apoteker yang dapat menambah stok obat!');
+      const o = db.obat.find(x => x.id === id);
+      if (!o) return;
+      document.getElementById('tambahStokObatId').value = o.id;
+      document.getElementById('tambahStokTitle').textContent = `➕ Tambah Stok: ${o.nama}`;
+      document.getElementById('tambahStokInfo').textContent = `Stok saat ini: ${o.stok} ${o.satuan || 'Strip'}`;
+      document.getElementById('tambahStokQty').value = 10;
+      document.getElementById('modalTambahStok').classList.add('show');
+    }
+
+    function simpanTambahStok() {
+      if (!canManageObat()) return showToast('🔒 Hanya Admin dan Apoteker yang dapat menambah stok obat!');
+      const id = document.getElementById('tambahStokObatId').value;
+      const qty = parseInt(document.getElementById('tambahStokQty').value) || 0;
+      if (qty <= 0) return showToast('Jumlah stok masuk harus lebih dari 0!');
+      const o = db.obat.find(x => String(x.id) === String(id));
+      if (!o) return;
+      o.stok = (Number(o.stok) || 0) + qty;
+      closeModal('modalTambahStok');
+      saveDB();
+      showToast(`Stok ${o.nama} berhasil ditambah +${qty} (total: ${o.stok}).`);
+    }
+
+    function resetFormObat() {
+      document.getElementById('formObatTitle').textContent = 'Tambah Item Obat / Herbal';
+      document.getElementById('editObatId').value = '';
+      document.getElementById('oNama').value = '';
+      document.getElementById('oHarga').value = '';
+      document.getElementById('oStok').value = '';
+    }
+
+    function renderObat() {
+      const bolehKelola = canManageObat();
+      const formCard = document.getElementById('cardFormObat');
+      const roCard = document.getElementById('cardObatReadOnly');
+      if (formCard) formCard.style.display = bolehKelola ? 'block' : 'none';
+      if (roCard) roCard.style.display = bolehKelola ? 'none' : 'block';
+
+      const tblObat = document.getElementById('tabelObat');
+      if (!tblObat) return;
+      tblObat.innerHTML = db.obat.length ? db.obat.map(o => {
+        const dipakai = db.transaksi.some(t => (t.obatIds || []).includes(o.id));
+        const aksiHtml = bolehKelola
+          ? `<button type="button" class="btn btn-primary btn-sm" onclick="openTambahStokModal(${o.id})">+ Stok</button>
+             <button type="button" class="btn btn-outline btn-sm" onclick="editObat(${o.id})">Edit</button>
+             <button type="button" class="btn btn-danger btn-sm" ${dipakai ? 'disabled title="Sudah dipakai di transaksi"' : ''} onclick="hapusObat(${o.id})">Hapus</button>`
+          : `<span style="color:var(--text-muted); font-size:0.76rem;">🔒 Baca saja</span>`;
+        return `
+          <tr>
+            <td>${o.kode}</td>
+            <td><strong>${o.nama}</strong> <small style="color:var(--text-muted);">(${o.satuan || 'Strip'})</small></td>
+            <td>${formatRupiah(o.harga)}</td>
+            <td><span class="badge ${o.stok <= 5 ? 'badge-bon' : 'badge-done'}">${o.stok}</span></td>
+            <td>${aksiHtml}</td>
+          </tr>
+        `;
+      }).join('') : '<tr><td colspan="5" style="text-align:center;">Belum ada data obat.</td></tr>';
+    }
+
+    /* KASIR */
+    function renderKasir() {
+      const tblKasir = document.getElementById('tabelKasir');
+      if (!tblKasir) return;
+      tblKasir.innerHTML = db.transaksi.length ? db.transaksi.map(t => {
+        const badgeCls = t.status === 'Lunas' ? 'badge-done' : t.status === 'BON' ? 'badge-bon' : 'badge-wait';
+        return `
+          <tr>
+            <td><strong>${t.nota}</strong></td>
+            <td>${t.tgl}</td>
+            <td><strong>${t.nama}</strong><br><small style="color:var(--text-muted);">${t.rincian || '-'}</small></td>
+            <td><strong>${formatRupiah(t.total)}</strong></td>
+            <td>${t.metode || '-'}</td>
+            <td><span class="badge ${badgeCls}">${t.status}</span></td>
+            <td>
+              ${t.status !== 'Lunas' ? `<button type="button" class="btn btn-primary btn-sm" onclick="openBayarModal(${t.id})">Bayar</button>` : ''}
+              <button type="button" class="btn btn-outline btn-sm" onclick="openEditTglTrx(${t.id})">📅 Tgl</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="cetakStruk(${t.id})">🖨️ Struk</button>
+              <button type="button" class="btn btn-wa btn-sm" onclick="kirimWA(${t.id})">WA</button>
+            </td>
+          </tr>
+        `;
+      }).join('') : '<tr><td colspan="7" style="text-align:center;">Belum ada transaksi.</td></tr>';
+    }
+
+    function openEditTglTrx(id) {
+      const t = db.transaksi.find(x => x.id === id);
+      if (!t) return;
+      document.getElementById('editTglTrxId').value = t.id;
+      document.getElementById('editTglTrxInput').value = t.isoDate || getTodayISO();
+      document.getElementById('modalEditTglTrx').classList.add('show');
+    }
+
+    function simpanEditTglTrx() {
+      const id = document.getElementById('editTglTrxId').value;
+      const newISO = document.getElementById('editTglTrxInput').value;
+      if (!newISO) return showToast('Pilih tanggal terlebih dahulu!');
+      const t = db.transaksi.find(x => String(x.id) === String(id));
+      if (!t) return;
+      t.isoDate = newISO;
+      t.tgl = formatISOToID(newISO);
+      closeModal('modalEditTglTrx');
+      saveDB();
+      showToast('Tanggal transaksi diperbarui ke ' + t.tgl + '.');
+    }
+
+    function openBayarModal(id) {
+      const t = db.transaksi.find(x => x.id === id);
+      if (!t) return;
+      document.getElementById('bayarTrxId').value = t.id;
+      document.getElementById('bayarTotalLabel').value = formatRupiah(t.total);
+      document.getElementById('bayarDiskon').value = t.diskon || 0;
+      document.getElementById('bayarDiterima').value = t.total;
+      document.getElementById('bayarMetode').value = 'Tunai';
+      hitungKembalian();
+      document.getElementById('modalBayar').classList.add('show');
+    }
+
+    function hitungKembalian() {
+      const id = document.getElementById('bayarTrxId').value;
+      const t = db.transaksi.find(x => String(x.id) === String(id));
+      if (!t) return;
+      const diskon = parseInt(document.getElementById('bayarDiskon').value) || 0;
+      const net = Math.max(0, t.total - diskon);
+      const terima = parseInt(document.getElementById('bayarDiterima').value) || 0;
+      document.getElementById('bayarKembalian').value = formatRupiah(Math.max(0, terima - net));
+    }
+
+    function prosesPembayaran() {
+      const id = document.getElementById('bayarTrxId').value;
+      const t = db.transaksi.find(x => String(x.id) === String(id));
+      if (!t) return;
+      const diskon = parseInt(document.getElementById('bayarDiskon').value) || 0;
+      const metode = document.getElementById('bayarMetode').value;
+      t.diskon = diskon;
+      t.total = Math.max(0, t.total - diskon);
+      t.metode = metode;
+      t.status = metode === 'BON' ? 'BON' : 'Lunas';
+      closeModal('modalBayar');
+      saveDB();
+      showToast(metode === 'BON' ? 'Dicatat sebagai BON.' : 'Pembayaran Lunas!');
+    }
+
+    function kirimWA(id) {
+      const t = db.transaksi.find(x => x.id === id);
+      if (!t || !t.hp) return showToast('Nomor WA pasien belum diisi.');
+      const msg = `Halo ${t.nama},\nTerima kasih telah berkunjung ke *${db.settings.nama}*.\nNota: ${t.nota}\nRincian: ${t.rincian}\nTotal: *${formatRupiah(t.total)}*\nMetode: ${t.metode}\nStatus: *${t.status}*`;
+      window.open(`https://wa.me/${waFormat(t.hp)}?text=${encodeURIComponent(msg)}`, '_blank');
+    }
+
+    /* CETAK PREVIEW */
+    function openPrint(title, html) {
+      document.getElementById('printTitle').textContent = title;
+      document.getElementById('printPreviewContent').innerHTML = html;
+      document.getElementById('modalPrint').classList.add('show');
+    }
+
+    function cetakKartuPasien(id) {
+      const p = db.pasien.find(x => x.id === id);
+      if (!p) return;
+      openPrint('Kartu Berobat Pasien', `
+        <div style="border:2px solid #1b6b4a; border-radius:12px; padding:16px; max-width:380px; margin:0 auto;">
+          <h3 style="margin:0; color:#1b6b4a;">${db.settings.nama}</h3>
+          <small style="color:#475569;">${db.settings.info}</small>
+          <hr style="border:none; border-top:1px dashed #cbd5e1; margin:10px 0;">
+          <div><strong>No. RM:</strong> ${p.noRM}</div>
+          <div><strong>NIK:</strong> ${p.nik || '-'}</div>
+          <div><strong>Nama:</strong> ${p.nama}</div>
+          <div><strong>JK / Umur:</strong> ${p.jk || '-'} / ${p.umur || '-'}</div>
+          <div><strong>Alamat:</strong> ${p.alamat || '-'}</div>
+        </div>
+      `);
+    }
+
+    function cetakResume(id) {
+      const r = db.rm.find(x => x.id === id);
+      if (!r) return;
+      openPrint('Resume Medis Pasien', `
+        <h3 style="margin:0; color:#1b6b4a;">${db.settings.nama}</h3>
+        <small style="color:#475569;">${db.settings.info}</small>
+        <hr style="margin:10px 0;">
+        <p><strong>Tanggal:</strong> ${r.tgl} | <strong>Pasien:</strong> ${r.nama} (${r.noRM})</p>
+        <p><strong>Tanda Vital:</strong> TD ${r.tensi || '-'} | TB ${r.tb || '-'} cm | BB ${r.bb || '-'} kg</p>
+        <p><strong>S:</strong> ${r.s || '-'}</p>
+        <p><strong>O:</strong> ${r.o || '-'}</p>
+        <p><strong>Lab:</strong> ${r.labRingkas || '-'}</p>
+        <p><strong>A:</strong> ${r.a || '-'}</p>
+        <p><strong>P:</strong> ${r.p || '-'}</p>
+        <p><strong>Resep:</strong> ${r.resepText || '-'}</p>
+      `);
+    }
+
+    function cetakStruk(id) {
+      const t = db.transaksi.find(x => x.id === id);
+      if (!t) return;
+      openPrint('Struk Pembayaran', `
+        <div style="max-width:340px; margin:0 auto; font-size:13px;">
+          <h3 style="margin:0; text-align:center; color:#1b6b4a;">${db.settings.nama}</h3>
+          <p style="margin:2px 0 8px; text-align:center; font-size:11px; color:#475569;">${db.settings.info}</p>
+          <hr style="border:none; border-top:1px dashed #94a3b8;">
+          <div><strong>Nota:</strong> ${t.nota}</div>
+          <div><strong>Tanggal:</strong> ${t.tgl}</div>
+          <div><strong>Pasien:</strong> ${t.nama}</div>
+          <hr style="border:none; border-top:1px dashed #94a3b8;">
+          <p>${t.rincian || '-'}</p>
+          <hr style="border:none; border-top:1px dashed #94a3b8;">
+          <div style="display:flex; justify-content:space-between;"><strong>TOTAL:</strong><strong>${formatRupiah(t.total)}</strong></div>
+          <div><strong>Metode:</strong> ${t.metode} | <strong>Status:</strong> ${t.status}</div>
+        </div>
+      `);
+    }
+
+    /* PENGATURAN & BACKUP */
+    function simpanPengaturan() {
+      db.settings.nama = document.getElementById('setNamaKlinik').value.trim() || 'Griya Medistra';
+      db.settings.info = document.getElementById('setInfoKlinik').value.trim();
+      db.settings.tema = document.getElementById('setTema').value;
+      saveDB();
+      showToast('Pengaturan klinik disimpan!');
+    }
+
+    function hapusUser(id) {
+      if (!currentUser || currentUser.role !== 'Admin') {
+        return showToast('🔒 Hanya Admin yang dapat menghapus akun!');
+      }
+      if (currentUser && currentUser.id === id) return showToast('Tidak bisa menghapus akun yang sedang login.');
+      db.users = db.users.filter(u => u.id !== id);
+      saveDB();
+      showToast('Akun dihapus.');
+    }
+
+    function exportLaporanCSV() {
+      if (!currentUser || currentUser.role !== 'Admin') {
+        return showToast('🔒 Hanya Admin yang dapat mengekspor laporan keuangan!');
+      }
+      const rows = [['No Nota', 'Tanggal', 'Pasien', 'Rincian', 'Total', 'Metode', 'Status']];
+      db.transaksi.forEach(t => {
+        rows.push([
+          t.nota,
+          t.tgl,
+          `"${(t.nama || '').replace(/"/g, '""')}"`,
+          `"${(t.rincian || '').replace(/"/g, '""')}"`,
+          t.total,
+          t.metode || '-',
+          t.status
+        ]);
+      });
+      const csv = rows.map(r => r.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `laporan_keuangan_${getTodayISO()}.csv`;
+      a.click();
+      showToast('Laporan keuangan CSV berhasil diunduh.');
+    }
+
+    function exportRekapDesaCSV() {
+      const countDesa = {};
+      db.pasien.forEach(p => {
+        const desa = (p.alamat || '').trim() || 'Tidak diisi';
+        countDesa[desa] = (countDesa[desa] || 0) + 1;
+      });
+      const total = db.pasien.length || 1;
+      const sorted = Object.entries(countDesa).sort((a, b) => b[1] - a[1]);
+      const rows = [['No', 'Desa / Alamat', 'Jumlah Pasien', 'Persentase (%)']];
+      sorted.forEach(([nama, jml], idx) => {
+        rows.push([
+          idx + 1,
+          `"${nama.replace(/"/g, '""')}"`,
+          jml,
+          ((jml / total) * 100).toFixed(1)
+        ]);
+      });
+      const csv = rows.map(r => r.join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `rekap_pasien_per_desa_${getTodayISO()}.csv`;
+      a.click();
+      showToast('Rekap pasien per desa (.CSV) berhasil diunduh!');
+    }
+
+    function backupJSON() {
+      if (!currentUser || currentUser.role !== 'Admin') {
+        return showToast('🔒 Hanya Admin yang dapat melakukan backup data!');
+      }
+      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `backup_griya_medistra_${getTodayISO()}.json`;
+      a.click();
+      showToast('Backup data (.JSON) berhasil diunduh!');
+    }
+
+    function restoreJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed.pasien || !parsed.settings) throw new Error();
+          db = parsed;
+          saveDB();
+          showToast('Data berhasil dipulihkan dari Backup JSON!');
+        } catch {
+          showToast('File backup JSON tidak valid.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    /* RENDER ALL */
+    function renderAll() {
+      document.body.classList.toggle('dark', db.settings.tema === 'dark');
+      document.getElementById('hdrNamaKlinik').textContent = db.settings.nama;
+      document.getElementById('hdrInfoKlinik').textContent = db.settings.info;
+      document.getElementById('loginKlinikName').textContent = db.settings.nama;
+      document.getElementById('loginKlinikInfo').textContent = db.settings.info;
+      if (document.getElementById('setNamaKlinik')) document.getElementById('setNamaKlinik').value = db.settings.nama;
+      if (document.getElementById('setInfoKlinik')) document.getElementById('setInfoKlinik').value = db.settings.info;
+      if (document.getElementById('setTema')) document.getElementById('setTema').value = db.settings.tema || 'light';
+
+      const iso = getTodayISO();
+      const antEl = document.getElementById('antreanTanggal');
+      if (antEl && !antEl.value) antEl.value = iso;
+      const rmTglEl = document.getElementById('rmTanggal');
+      if (rmTglEl && !rmTglEl.value) rmTglEl.value = iso;
+      const antHariIni = db.antrean.filter(a => a.isoDate === iso);
+      const stokTipis = db.obat.filter(o => o.stok <= 5).length;
+      const omzet = db.transaksi.filter(t => t.isoDate === iso && t.status === 'Lunas').reduce((s, t) => s + t.total, 0);
+      const omzetTotal = db.transaksi.filter(t => t.status === 'Lunas').reduce((s, t) => s + t.total, 0);
+      const totalBon = db.transaksi.filter(t => t.status !== 'Lunas').reduce((s, t) => s + t.total, 0);
+      const isAdmin = currentUser && currentUser.role === 'Admin';
+
+      document.getElementById('statPasien').textContent = db.pasien.length;
+      document.getElementById('statAntrean').textContent = antHariIni.length;
+      document.getElementById('statStokTipis').textContent = stokTipis;
+      document.getElementById('statOmzet').textContent = isAdmin ? formatRupiah(omzet) : '🔒 Akses Admin';
+      if (document.getElementById('lapOmzetHari')) {
+        document.getElementById('lapOmzetHari').textContent = formatRupiah(omzet);
+        document.getElementById('lapOmzetTotal').textContent = formatRupiah(omzetTotal);
+        document.getElementById('lapTotalBon').textContent = formatRupiah(totalBon);
+      }
+
+      // Render Laporan Penyakit Terbanyak
+      const tblPenyakit = document.getElementById('tabelLapPenyakit');
+      if (tblPenyakit) {
+        const countPenyakit = {};
+        db.rm.forEach(r => {
+          const diag = (r.a || '').trim() || 'Belum diisi';
+          countPenyakit[diag] = (countPenyakit[diag] || 0) + 1;
+        });
+        const sortedPenyakit = Object.entries(countPenyakit).sort((a, b) => b[1] - a[1]);
+        tblPenyakit.innerHTML = sortedPenyakit.length
+          ? sortedPenyakit.map(([nama, jml]) => `<tr><td>${nama}</td><td style="text-align:right;"><strong>${jml}</strong></td></tr>`).join('')
+          : '<tr><td colspan="2" style="text-align:center; color:var(--text-muted);">Belum ada data rekam medis.</td></tr>';
+      }
+
+      // Render Laporan Jumlah Pasien per Desa / Alamat
+      renderRekapDesa();
+
+      renderSelectPasienAntrean();
+      const tblAnt = document.getElementById('tabelAntrean');
+      if (tblAnt) {
+        tblAnt.innerHTML = antHariIni.length ? antHariIni.map(a => `
+        <tr>
+          <td><strong>${a.noAntrean}</strong></td>
+          <td>${a.noRM}</td>
+          <td>${a.nik || '-'}</td>
+          <td><strong>${a.nama}</strong></td>
+          <td>${a.keluhan || '-'}</td>
+          <td><span class="badge ${a.status === 'Selesai' ? 'badge-done' : 'badge-wait'}">${a.status}</span></td>
+          <td>
+            ${a.status !== 'Selesai' ? `<button type="button" class="btn btn-primary btn-sm" onclick="periksaDariAntrean(${a.id})">Periksa</button>` : ''}
+            <button type="button" class="btn btn-danger btn-sm" onclick="hapusAntrean(${a.id})">Hapus</button>
+          </td>
+        </tr>
+        `).join('') : '<tr><td colspan="7" style="text-align:center;">Belum ada antrean hari ini.</td></tr>';
+      }
+
+      renderPasien();
+      renderPemeriksaan();
+      renderObat();
+      renderKasir();
+      renderLaporanKeuangan();
+      renderUsers();
+    }
+
+    function renderRekapDesa() {
+      const qDesa = (document.getElementById('filterRekapDesa')?.value || '').trim().toLowerCase();
+      const countDesa = {};
+      db.pasien.forEach(p => {
+        const desa = (p.alamat || '').trim() || 'Tidak diisi';
+        countDesa[desa] = (countDesa[desa] || 0) + 1;
+      });
+      const allSortedDesa = Object.entries(countDesa).sort((a, b) => b[1] - a[1]);
+      const filteredDesa = qDesa
+        ? allSortedDesa.filter(([nama]) => nama.toLowerCase().includes(qDesa))
+        : allSortedDesa;
+      const totalFiltered = filteredDesa.reduce((s, [, jml]) => s + jml, 0);
+
+      const tblDesa = document.getElementById('tabelLapDesa');
+      if (tblDesa) {
+        tblDesa.innerHTML = allSortedDesa.length
+          ? allSortedDesa.map(([nama, jml]) => `<tr><td>${nama}</td><td style="text-align:right;"><strong>${jml}</strong></td></tr>`).join('')
+          : '<tr><td colspan="2" style="text-align:center; color:var(--text-muted);">Belum ada data pasien.</td></tr>';
+      }
+
+      const tblRekapDesaPasien = document.getElementById('tabelRekapDesaPasien');
+      if (tblRekapDesaPasien) {
+        tblRekapDesaPasien.innerHTML = filteredDesa.length
+          ? filteredDesa.map(([nama, jml], idx) => {
+              const persen = totalFiltered ? ((jml / totalFiltered) * 100).toFixed(1) : '0.0';
+              return `<tr>
+                <td>${idx + 1}</td>
+                <td><strong>${nama}</strong></td>
+                <td style="text-align:right;"><strong>${jml}</strong></td>
+                <td style="text-align:right;">${persen}%</td>
+              </tr>`;
+            }).join('') +
+            `<tr style="background:var(--surface-alt); font-weight:700;">
+              <td colspan="2">${qDesa ? 'Total Hasil Filter' : 'Total Keseluruhan'}</td>
+              <td style="text-align:right;">${totalFiltered}</td>
+              <td style="text-align:right;">100%</td>
+            </tr>`
+          : '<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Tidak ada desa/wilayah yang cocok dengan filter.</td></tr>';
+      }
+    }
+
+    function resetFilterLaporan() {
+      const dari = document.getElementById('lapDariTgl');
+      const sampai = document.getElementById('lapSampaiTgl');
+      if (dari) dari.value = '';
+      if (sampai) sampai.value = '';
+      renderLaporanKeuangan();
+    }
+
+    function renderLaporanKeuangan() {
+      const tblPasien = document.getElementById('tabelLapPerPasien');
+      const tblObat = document.getElementById('tabelLapPerObat');
+      const tblTrx = document.getElementById('tabelLapDetailTrx');
+      if (!tblPasien || !tblObat || !tblTrx) return;
+
+      const dari = document.getElementById('lapDariTgl').value || '';
+      const sampai = document.getElementById('lapSampaiTgl').value || '';
+
+      const filtered = db.transaksi.filter(t => {
+        const d = t.isoDate || '';
+        if (dari && d && d < dari) return false;
+        if (sampai && d && d > sampai) return false;
+        return true;
+      });
+
+      const totalLunas = filtered.filter(t => t.status === 'Lunas').reduce((s, t) => s + t.total, 0);
+      const totalBon = filtered.filter(t => t.status !== 'Lunas').reduce((s, t) => s + t.total, 0);
+
+      document.getElementById('lapDetailLunas').textContent = formatRupiah(totalLunas);
+      document.getElementById('lapDetailBon').textContent = formatRupiah(totalBon);
+      document.getElementById('lapDetailJml').textContent = filtered.length;
+
+      // Rekap per pasien
+      const mapPasien = {};
+      filtered.forEach(t => {
+        const nama = t.nama || 'Tanpa Nama';
+        if (!mapPasien[nama]) mapPasien[nama] = { trx: 0, lunas: 0, bon: 0 };
+        mapPasien[nama].trx += 1;
+        if (t.status === 'Lunas') mapPasien[nama].lunas += t.total;
+        else mapPasien[nama].bon += t.total;
+      });
+      const listPasien = Object.entries(mapPasien).sort((a, b) => (b[1].lunas + b[1].bon) - (a[1].lunas + a[1].bon));
+      tblPasien.innerHTML = listPasien.length ? listPasien.map(([nama, d]) => `
+        <tr>
+          <td><strong>${nama}</strong></td>
+          <td>${d.trx}x</td>
+          <td style="text-align:right; color:var(--primary);">${formatRupiah(d.lunas)}</td>
+          <td style="text-align:right; color:var(--danger);">${formatRupiah(d.bon)}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Belum ada data transaksi pada rentang ini.</td></tr>';
+
+      // Rekap per obat dari teks rincian ("Obat: Nama xQty (...); ...")
+      const mapObat = {};
+      filtered.forEach(t => {
+        const rinc = t.rincian || '';
+        const idx = rinc.indexOf('Obat:');
+        if (idx === -1) return;
+        const obatPart = rinc.slice(idx + 5).trim();
+        obatPart.split(';').forEach(seg => {
+          const m = seg.trim().match(/^(.+?)\s+x(\d+)/i);
+          if (!m) return;
+          const namaObat = m[1].trim();
+          const qty = parseInt(m[2]) || 0;
+          const ref = db.obat.find(o => o.nama.toLowerCase() === namaObat.toLowerCase());
+          const harga = ref ? ref.harga : 0;
+          if (!mapObat[namaObat]) mapObat[namaObat] = { qty: 0, nilai: 0 };
+          mapObat[namaObat].qty += qty;
+          mapObat[namaObat].nilai += qty * harga;
+        });
+      });
+      const listObat = Object.entries(mapObat).sort((a, b) => b[1].qty - a[1].qty);
+      tblObat.innerHTML = listObat.length ? listObat.map(([nama, d]) => `
+        <tr>
+          <td><strong>${nama}</strong></td>
+          <td style="text-align:right;">${d.qty}</td>
+          <td style="text-align:right;">${formatRupiah(d.nilai)}</td>
+        </tr>
+      `).join('') : '<tr><td colspan="3" style="text-align:center; color:var(--text-muted);">Belum ada data obat pada rentang ini.</td></tr>';
+
+      // Rincian transaksi
+      tblTrx.innerHTML = filtered.length ? filtered.map(t => `
+        <tr>
+          <td><strong>${t.nota}</strong></td>
+          <td>${t.tgl}</td>
+          <td>${t.nama}</td>
+          <td><small style="color:var(--text-muted);">${t.rincian || '-'}</small></td>
+          <td>${t.metode || '-'}</td>
+          <td><span class="badge ${t.status === 'Lunas' ? 'badge-done' : (t.status === 'BON' ? 'badge-bon' : 'badge-wait')}">${t.status}</span></td>
+          <td style="text-align:right;"><strong>${formatRupiah(t.total)}</strong></td>
+        </tr>
+      `).join('') : '<tr><td colspan="7" style="text-align:center; color:var(--text-muted);">Tidak ada transaksi pada rentang tanggal ini.</td></tr>';
+
+      // Rekap Keuangan per Bulan (Januari - Desember)
+      const tblBulan = document.getElementById('tabelLapPerBulan');
+      const inpTahun = document.getElementById('lapTahun');
+      if (tblBulan && inpTahun) {
+        if (!inpTahun.value) inpTahun.value = new Date().getFullYear();
+        const tahun = String(inpTahun.value);
+        const namaBulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+        const rekap = Array.from({ length: 12 }, () => ({ trx: 0, lunas: 0, bon: 0 }));
+        db.transaksi.forEach(t => {
+          const iso = t.isoDate || '';
+          if (!iso.startsWith(tahun + '-')) return;
+          const m = parseInt(iso.slice(5, 7), 10) - 1;
+          if (m < 0 || m > 11) return;
+          rekap[m].trx += 1;
+          if (t.status === 'Lunas') rekap[m].lunas += t.total;
+          else rekap[m].bon += t.total;
+        });
+        let totTrx = 0, totLunas = 0, totBon = 0;
+        tblBulan.innerHTML = rekap.map((d, i) => {
+          totTrx += d.trx; totLunas += d.lunas; totBon += d.bon;
+          return `<tr>
+            <td><strong>${namaBulan[i]}</strong></td>
+            <td style="text-align:right;">${d.trx}</td>
+            <td style="text-align:right; color:var(--primary);">${formatRupiah(d.lunas)}</td>
+            <td style="text-align:right; color:var(--danger);">${formatRupiah(d.bon)}</td>
+            <td style="text-align:right;"><strong>${formatRupiah(d.lunas + d.bon)}</strong></td>
+          </tr>`;
+        }).join('') + `<tr style="background:var(--surface-alt); font-weight:700;">
+          <td>Total Tahun ${tahun}</td>
+          <td style="text-align:right;">${totTrx}</td>
+          <td style="text-align:right; color:var(--primary);">${formatRupiah(totLunas)}</td>
+          <td style="text-align:right; color:var(--danger);">${formatRupiah(totBon)}</td>
+          <td style="text-align:right;">${formatRupiah(totLunas + totBon)}</td>
+        </tr>`;
+      }
+    }
+
+    renderAll();
+    renderKeranjangResep();
+    loadProvinsi();
+  </script>
+</body>
+</html>

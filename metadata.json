@@ -1,0 +1,6 @@
+{
+  "name": "Griya Medistra - Sistem Informasi Manajemen Klinik",
+  "description": "Sistem Informasi Manajemen Klinik Griya Medistra untuk antrean, data pasien, rekam medis SOAP & ICD-10, stok obat & herbal, kasir, laporan keuangan, dan pengaturan staf.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
