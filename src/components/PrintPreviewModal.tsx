@@ -2,6 +2,7 @@ import { Printer } from 'lucide-react';
 import { ClinicSettings, PrintPayload } from '../types';
 import { extractDesaName, formatRupiah } from '../utils';
 import { formatLongDateID } from '../utils/penagihanPdf';
+import { numberToTerbilang } from '../utils/suratSakitPdf';
 import { ClinicLogo } from './ClinicLogo';
 import { Modal } from './Modal';
 
@@ -24,6 +25,7 @@ export function PrintPreviewModal({
     struk: 'Struk Pembayaran',
     riwayat: 'Laporan Riwayat Penyakit Pasien',
     penagihan: 'Surat Penagihan Pembayaran (BON)',
+    sakit: 'Surat Keterangan Sakit',
   };
 
   return (
@@ -233,6 +235,129 @@ function PrintDocument({
           <div>
             <strong>Resep Obat / Herbal:</strong>
             <div className="text-slate-700">{r.resepText || '-'}</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (payload.kind === 'sakit') {
+    const d = payload.data;
+    const p = d.patient;
+    const hari = Math.max(1, Math.floor(d.jumlahHari || 1));
+    const terbilang = numberToTerbilang(hari);
+    const startLabel = formatLongDateID(d.dariTanggalISO);
+    const endLabel = formatLongDateID(d.sampaiTanggalISO);
+    return (
+      <div className="space-y-4 text-xs leading-relaxed text-slate-900">
+        <div className="flex items-center gap-3 border-b-2 border-[#1b6b4a] pb-3">
+          <div className="h-11 w-11 shrink-0">
+            <ClinicLogo idSuffix="printSakit" />
+          </div>
+          <div>
+            <h3 className="font-display text-lg font-bold text-[#1b6b4a]">
+              {settings.nama}
+            </h3>
+            <p className="text-[11px] text-slate-600">{settings.info}</p>
+          </div>
+        </div>
+
+        <div className="text-center">
+          <h4 className="inline-block border-b border-slate-900 font-display text-sm font-bold tracking-wide">
+            SURAT KETERANGAN SAKIT
+          </h4>
+          <div className="mt-1 font-mono text-[11px] text-slate-600">
+            Nomor: {d.nomorSurat || '-'}
+          </div>
+        </div>
+
+        <p>
+          Yang bertanda tangan di bawah ini, dokter pemeriksa pada{' '}
+          <strong>{settings.nama}</strong>, menerangkan bahwa:
+        </p>
+
+        <table className="w-full text-[11px]">
+          <tbody>
+            <tr>
+              <td className="w-40 py-1 text-slate-600">Nama Lengkap</td>
+              <td className="w-3 py-1">:</td>
+              <td className="py-1 font-bold">{p.nama}</td>
+            </tr>
+            <tr>
+              <td className="py-1 text-slate-600">No. Rekam Medis</td>
+              <td className="py-1">:</td>
+              <td className="py-1 font-mono">{p.noRM}</td>
+            </tr>
+            <tr>
+              <td className="py-1 text-slate-600">NIK</td>
+              <td className="py-1">:</td>
+              <td className="py-1 font-mono">{p.nik || '-'}</td>
+            </tr>
+            <tr>
+              <td className="py-1 text-slate-600">Umur / Jenis Kelamin</td>
+              <td className="py-1">:</td>
+              <td className="py-1">
+                {p.umur || '-'} / {p.jk || '-'}
+              </td>
+            </tr>
+            {d.pekerjaan.trim() && (
+              <tr>
+                <td className="py-1 text-slate-600">Pekerjaan / Instansi</td>
+                <td className="py-1">:</td>
+                <td className="py-1">{d.pekerjaan.trim()}</td>
+              </tr>
+            )}
+            <tr>
+              <td className="py-1 align-top text-slate-600">Alamat</td>
+              <td className="py-1 align-top">:</td>
+              <td className="py-1">{p.alamat || '-'}</td>
+            </tr>
+            {d.tampilkanDiagnosa && d.diagnosa.trim() && (
+              <tr>
+                <td className="py-1 align-top text-slate-600">Diagnosa / Keterangan</td>
+                <td className="py-1 align-top">:</td>
+                <td className="py-1">{d.diagnosa.trim()}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+
+        <p>
+          Berdasarkan hasil pemeriksaan kesehatan yang telah dilakukan, yang bersangkutan saat ini
+          dalam keadaan sakit sehingga perlu beristirahat selama{' '}
+          <strong>
+            {hari} ({terbilang}) hari
+          </strong>
+          , terhitung mulai tanggal <strong>{startLabel}</strong> sampai dengan tanggal{' '}
+          <strong>{endLabel}</strong>.
+        </p>
+
+        <div className="rounded-lg border border-[#1b6b4a]/40 bg-emerald-50/70 px-3 py-2 text-[11px]">
+          <div className="font-bold text-[#1b6b4a]">Masa Istirahat Sakit</div>
+          <div className="font-semibold text-slate-900">
+            {hari} ({terbilang}) hari — {startLabel} s.d. {endLabel}
+          </div>
+        </div>
+
+        {d.catatan.trim() && (
+          <p className="text-[11px] italic text-slate-600">Catatan: {d.catatan.trim()}</p>
+        )}
+
+        <p>
+          Demikian surat keterangan sakit ini dibuat dengan sebenarnya untuk dapat dipergunakan
+          sebagaimana mestinya.
+        </p>
+
+        <div className="flex justify-end pt-4">
+          <div className="w-56 text-left text-[11px]">
+            <div>{formatLongDateID(d.tanggalSuratISO)}</div>
+            <div>Dokter Pemeriksa,</div>
+            <div className="font-bold">{settings.nama}</div>
+            <div className="h-14" />
+            <div className="border-t border-slate-300 pt-1 font-bold">
+              {d.namaDokter || 'dr. Pemeriksa'}
+            </div>
+            {d.noSipDokter && <div className="text-slate-600">{d.noSipDokter}</div>}
           </div>
         </div>
       </div>

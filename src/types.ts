@@ -36,6 +36,7 @@ export interface Patient {
   jk: 'Laki-laki' | 'Perempuan';
   hp: string;
   alamat: string;
+  alamatDetail?: string;
   desa?: string;
 }
 
@@ -151,9 +152,25 @@ export interface PenagihanLetterData {
   patient: Patient | null;
 }
 
+export interface SickLeaveLetterData {
+  nomorSurat: string;
+  tanggalSuratISO: string;
+  dariTanggalISO: string;
+  sampaiTanggalISO: string;
+  jumlahHari: number;
+  pekerjaan: string;
+  diagnosa: string;
+  tampilkanDiagnosa: boolean;
+  namaDokter: string;
+  noSipDokter: string;
+  catatan: string;
+  patient: Patient;
+}
+
 export type PrintPayload =
   | { kind: 'kartu'; patient: Patient }
   | { kind: 'resume'; record: MedicalRecord }
   | { kind: 'struk'; transaction: Transaction }
   | { kind: 'riwayat'; patient: Patient | null; noRM: string; records: MedicalRecord[] }
-  | { kind: 'penagihan'; data: PenagihanLetterData };
+  | { kind: 'penagihan'; data: PenagihanLetterData }
+  | { kind: 'sakit'; data: SickLeaveLetterData };

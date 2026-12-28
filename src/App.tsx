@@ -236,6 +236,9 @@ export default function App() {
 
         {effectiveTab === 'pasien' && (
           <PasienTab
+            settings={store.db.settings}
+            staffUsers={store.db.users}
+            currentUser={store.currentUser}
             patients={store.db.pasien}
             records={store.db.rm}
             onSavePatient={store.savePatient}

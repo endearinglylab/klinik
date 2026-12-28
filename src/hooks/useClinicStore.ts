@@ -362,6 +362,7 @@ export function useClinicStore() {
               jk: payload.jk,
               hp: payload.hp.trim(),
               alamat: payload.alamat.trim(),
+              alamatDetail: (payload.alamatDetail || '').trim(),
               desa: desaNormalized,
             };
             return savedPatient;
@@ -377,6 +378,7 @@ export function useClinicStore() {
             jk: payload.jk,
             hp: payload.hp.trim(),
             alamat: payload.alamat.trim(),
+            alamatDetail: (payload.alamatDetail || '').trim(),
             desa: desaNormalized,
           };
           nextPasien = [savedPatient, ...prev.pasien];

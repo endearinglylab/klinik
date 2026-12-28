@@ -1,16 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ClipboardPlus,
   CreditCard,
   Download,
+  FileDown,
   FileText,
   Pencil,
+  Printer,
   RotateCcw,
   Save,
   Search,
   Stethoscope,
   Trash2,
 } from 'lucide-react';
-import { MedicalRecord, Patient, PrintPayload } from '../types';
+import {
+  ClinicSettings,
+  MedicalRecord,
+  Patient,
+  PrintPayload,
+  SickLeaveLetterData,
+  StaffUser,
+} from '../types';
 import {
   downloadTextFile,
   escapeCSV,
@@ -19,6 +29,15 @@ import {
   getTodayISO,
   toTitleCase,
 } from '../utils';
+import { formatLongDateID } from '../utils/penagihanPdf';
+import {
+  addDaysToISO,
+  diffDaysInclusiveISO,
+  exportSuratSakitPdf,
+  getDefaultNomorSuratSakit,
+  numberToTerbilang,
+} from '../utils/suratSakitPdf';
+import { ClinicLogo } from './ClinicLogo';
 import { ConfirmModal, Modal } from './Modal';
 
 interface RegionItem {
@@ -39,6 +58,9 @@ async function fetchRegions(path: string): Promise<RegionItem[]> {
 }
 
 interface PasienTabProps {
+  settings: ClinicSettings;
+  staffUsers: StaffUser[];
+  currentUser: StaffUser;
   patients: Patient[];
   records: MedicalRecord[];
   onSavePatient: (
@@ -52,6 +74,9 @@ interface PasienTabProps {
 }
 
 export function PasienTab({
+  settings,
+  staffUsers,
+  currentUser,
   patients,
   records,
   onSavePatient,
@@ -67,6 +92,7 @@ export function PasienTab({
   const [umur, setUmur] = useState('');
   const [jk, setJk] = useState<'Laki-laki' | 'Perempuan'>('Laki-laki');
   const [hp, setHp] = useState('');
+  const [alamatDetail, setAlamatDetail] = useState('');
   const [alamat, setAlamat] = useState('');
   const [desaManual, setDesaManual] = useState('');
   const [manualMode, setManualMode] = useState(false);
@@ -92,6 +118,78 @@ export function PasienTab({
   const [historyPatientNoRM, setHistoryPatientNoRM] = useState<string | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
 
+  // Modal Surat Keterangan Sakit
+  const [sickTarget, setSickTarget] = useState<Patient | null>(null);
+  const [skNomor, setSkNomor] = useState('');
+  const [skTanggalISO, setSkTanggalISO] = useState(getTodayISO());
+  const [skDariISO, setSkDariISO] = useState(getTodayISO());
+  const [skSampaiISO, setSkSampaiISO] = useState(addDaysToISO(getTodayISO(), 2));
+  const [skHari, setSkHari] = useState(3);
+  const [skPekerjaan, setSkPekerjaan] = useState('');
+  const [skDiagnosa, setSkDiagnosa] = useState('');
+  const [skShowDiagnosa, setSkShowDiagnosa] = useState(false);
+  const [skDokter, setSkDokter] = useState('');
+  const [skSip, setSkSip] = useState('');
+  const [skCatatan, setSkCatatan] = useState('');
+
+  const doctorUsers = useMemo(
+    () => staffUsers.filter((u) => u.role === 'Dokter'),
+    [staffUsers]
+  );
+
+  const openSuratSakitModal = (p: Patient) => {
+    const today = getTodayISO();
+    const latestRM = records.find((r) => r.noRM === p.noRM);
+    const defaultDoctor =
+      currentUser.role === 'Dokter'
+        ? currentUser.nama
+        : doctorUsers[0]?.nama || 'dr. Pemeriksa';
+
+    setSickTarget(p);
+    setSkTanggalISO(today);
+    setSkDariISO(today);
+    setSkHari(3);
+    setSkSampaiISO(addDaysToISO(today, 2));
+    setSkNomor(getDefaultNomorSuratSakit(p, today, settings.nama));
+    setSkPekerjaan('');
+    setSkDiagnosa(latestRM?.a || '');
+    setSkShowDiagnosa(false);
+    setSkDokter(defaultDoctor);
+    setSkSip('');
+    setSkCatatan('');
+  };
+
+  const buildSickLetterData = (): SickLeaveLetterData | null => {
+    if (!sickTarget) return null;
+    const safeHari = Math.max(1, Math.floor(skHari || 1));
+    return {
+      nomorSurat:
+        skNomor.trim() || getDefaultNomorSuratSakit(sickTarget, skTanggalISO, settings.nama),
+      tanggalSuratISO: skTanggalISO,
+      dariTanggalISO: skDariISO,
+      sampaiTanggalISO: skSampaiISO,
+      jumlahHari: safeHari,
+      pekerjaan: skPekerjaan,
+      diagnosa: skDiagnosa,
+      tampilkanDiagnosa: skShowDiagnosa,
+      namaDokter: skDokter.trim() || 'dr. Pemeriksa',
+      noSipDokter: skSip.trim(),
+      catatan: skCatatan,
+      patient: sickTarget,
+    };
+  };
+
+  const handleExportSickPdf = () => {
+    const data = buildSickLetterData();
+    if (!data) return;
+    try {
+      const fileName = exportSuratSakitPdf(settings, data);
+      onNotify(`Surat keterangan sakit berhasil diekspor: ${fileName}`, 'success');
+    } catch {
+      onNotify('Gagal membuat file PDF surat keterangan sakit.', 'error');
+    }
+  };
+
   useEffect(() => {
     let active = true;
     setRegionLoading(true);
@@ -115,6 +213,7 @@ export function PasienTab({
   }, []);
 
   const buildAddress = (
+    pDetail: string,
     pProv: string,
     pKab: string,
     pKec: string,
@@ -135,6 +234,7 @@ export function PasienTab({
       villages.find((x) => x.id === pDesa)?.name || ''
     );
     const parts: string[] = [];
+    if (pDetail.trim()) parts.push(pDetail.trim());
     if (desaName) parts.push(`Desa ${desaName}`);
     if (pRt || pRw) parts.push(`RT ${pRt || '-'}/RW ${pRw || '-'}`);
     if (kecName) parts.push(`Kec. ${kecName}`);
@@ -142,7 +242,7 @@ export function PasienTab({
     if (provName) parts.push(provName);
     if (parts.length > 0) {
       setAlamat(parts.join(', '));
-      setDesaManual(desaName);
+      if (desaName) setDesaManual(desaName);
     }
   };
 
@@ -197,19 +297,34 @@ export function PasienTab({
 
   const handleDesaChange = (val: string) => {
     setDesaId(val);
-    buildAddress(provId, kabId, kecId, val, rt, rw);
+    buildAddress(alamatDetail, provId, kabId, kecId, val, rt, rw);
   };
 
   const handleRtChange = (raw: string) => {
     const clean = raw.replace(/\D/g, '').slice(0, 3);
     setRt(clean);
-    if (!manualMode && desaId) buildAddress(provId, kabId, kecId, desaId, clean, rw);
+    if (!manualMode && (desaId || alamatDetail.trim())) {
+      buildAddress(alamatDetail, provId, kabId, kecId, desaId, clean, rw);
+    }
   };
 
   const handleRwChange = (raw: string) => {
     const clean = raw.replace(/\D/g, '').slice(0, 3);
     setRw(clean);
-    if (!manualMode && desaId) buildAddress(provId, kabId, kecId, desaId, rt, clean);
+    if (!manualMode && (desaId || alamatDetail.trim())) {
+      buildAddress(alamatDetail, provId, kabId, kecId, desaId, rt, clean);
+    }
+  };
+
+  const handleAlamatDetailChange = (val: string) => {
+    setAlamatDetail(val);
+    if (!manualMode) {
+      if (desaId || provId || kabId || kecId || rt || rw || val.trim()) {
+        buildAddress(val, provId, kabId, kecId, desaId, rt, rw);
+      } else {
+        setAlamat('');
+      }
+    }
   };
 
   const resetForm = () => {
@@ -220,6 +335,7 @@ export function PasienTab({
     setUmur('');
     setJk('Laki-laki');
     setHp('');
+    setAlamatDetail('');
     setAlamat('');
     setDesaManual('');
     setProvId('');
@@ -234,6 +350,13 @@ export function PasienTab({
   };
 
   const handleSave = (alsoQueue: boolean) => {
+    const detailClean = alamatDetail.trim();
+    const alamatBase = alamat.trim();
+    const combinedAlamat =
+      detailClean && !alamatBase.toLowerCase().includes(detailClean.toLowerCase())
+        ? [detailClean, alamatBase].filter(Boolean).join(', ')
+        : alamatBase;
+
     const res = onSavePatient(
       {
         id: editId,
@@ -242,8 +365,9 @@ export function PasienTab({
         umur,
         jk,
         hp,
-        alamat,
-        desa: desaManual.trim() || extractDesaName({ desa: '', alamat }),
+        alamat: combinedAlamat,
+        alamatDetail: detailClean,
+        desa: desaManual.trim() || extractDesaName({ desa: '', alamat: combinedAlamat }),
       },
       alsoQueue
     );
@@ -261,6 +385,7 @@ export function PasienTab({
     setUmur(p.umur || '');
     setJk(p.jk || 'Laki-laki');
     setHp(p.hp || '');
+    setAlamatDetail(p.alamatDetail || '');
     setAlamat(p.alamat || '');
     setDesaManual(extractDesaName(p));
     setProvId('');
@@ -445,7 +570,24 @@ export function PasienTab({
         </div>
 
         {/* Region Selector or Manual Desa Input */}
-        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
+        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50 space-y-3">
+          <div>
+            <label
+              htmlFor="pAlamatDetail"
+              className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+            >
+              Nama Jalan / No. Rumah / Patokan (Opsional)
+            </label>
+            <input
+              id="pAlamatDetail"
+              type="text"
+              value={alamatDetail}
+              onChange={(e) => handleAlamatDetailChange(e.target.value)}
+              placeholder="Contoh: Jl. Ahmad Yani No. 12, Perum Griya Indah, depan mushola"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1b6b4a] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            />
+          </div>
+
           {manualMode ? (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <div>
@@ -645,7 +787,7 @@ export function PasienTab({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[780px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[920px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
                 <th className="px-5 py-3">No. RM</th>
@@ -707,6 +849,15 @@ export function PasienTab({
                         >
                           <CreditCard className="h-3.5 w-3.5" />
                           Kartu
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openSuratSakitModal(p)}
+                          title="Buat surat keterangan sakit pasien (ekspor PDF / cetak)"
+                          className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-[#0f4c35] hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950 whitespace-nowrap shrink-0"
+                        >
+                          <ClipboardPlus className="h-3.5 w-3.5" />
+                          Surat Sakit
                         </button>
                         <button
                           type="button"
@@ -900,6 +1051,332 @@ export function PasienTab({
                 )}
               </div>
             ))}
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal Surat Keterangan Sakit */}
+      <Modal
+        open={Boolean(sickTarget)}
+        onClose={() => setSickTarget(null)}
+        title={`Surat Keterangan Sakit — ${sickTarget?.nama || ''}`}
+        maxWidth="max-w-3xl"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setSickTarget(null)}
+              className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Tutup
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const data = buildSickLetterData();
+                if (!data) return;
+                setSickTarget(null);
+                onPrint({ kind: 'sakit', data });
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Cetak
+            </button>
+            <button
+              type="button"
+              onClick={handleExportSickPdf}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b6b4a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0f4c35]"
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              Ekspor PDF
+            </button>
+          </>
+        }
+      >
+        {sickTarget && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/80 p-3.5 sm:grid-cols-2 lg:grid-cols-3 dark:border-slate-800 dark:bg-slate-950/50">
+              <div>
+                <label htmlFor="skNomor" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Nomor Surat
+                </label>
+                <input
+                  id="skNomor"
+                  type="text"
+                  value={skNomor}
+                  onChange={(e) => setSkNomor(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label htmlFor="skTanggal" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Tanggal Surat
+                </label>
+                <input
+                  id="skTanggal"
+                  type="date"
+                  value={skTanggalISO}
+                  onChange={(e) => {
+                    const nextISO = e.target.value;
+                    setSkTanggalISO(nextISO);
+                    if (nextISO) {
+                      setSkNomor(getDefaultNomorSuratSakit(sickTarget, nextISO, settings.nama));
+                    }
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label htmlFor="skPekerjaan" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Pekerjaan / Instansi (Opsional)
+                </label>
+                <input
+                  id="skPekerjaan"
+                  type="text"
+                  value={skPekerjaan}
+                  onChange={(e) => setSkPekerjaan(e.target.value)}
+                  placeholder="Contoh: Karyawan / Pelajar"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="skDari" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Dari Tanggal
+                </label>
+                <input
+                  id="skDari"
+                  type="date"
+                  value={skDariISO}
+                  onChange={(e) => {
+                    const nextStart = e.target.value;
+                    setSkDariISO(nextStart);
+                    if (nextStart) {
+                      const nextEnd = addDaysToISO(nextStart, Math.max(0, skHari - 1));
+                      setSkSampaiISO(nextEnd);
+                    }
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label htmlFor="skHari" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Jumlah Hari Istirahat
+                </label>
+                <input
+                  id="skHari"
+                  type="number"
+                  min={1}
+                  max={90}
+                  value={skHari}
+                  onChange={(e) => {
+                    const d = Math.max(1, Math.min(90, Number(e.target.value) || 1));
+                    setSkHari(d);
+                    if (skDariISO) {
+                      setSkSampaiISO(addDaysToISO(skDariISO, d - 1));
+                    }
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 tabular-nums"
+                />
+              </div>
+              <div>
+                <label htmlFor="skSampai" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Sampai Tanggal
+                </label>
+                <input
+                  id="skSampai"
+                  type="date"
+                  value={skSampaiISO}
+                  min={skDariISO}
+                  onChange={(e) => {
+                    const nextEnd = e.target.value;
+                    setSkSampaiISO(nextEnd);
+                    if (skDariISO && nextEnd) {
+                      setSkHari(diffDaysInclusiveISO(skDariISO, nextEnd));
+                    }
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="skDokter" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Nama Dokter Pemeriksa
+                </label>
+                <input
+                  id="skDokter"
+                  type="text"
+                  list="skDokterList"
+                  value={skDokter}
+                  onChange={(e) => setSkDokter(e.target.value)}
+                  placeholder="dr. ..."
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+                <datalist id="skDokterList">
+                  {doctorUsers.map((u) => (
+                    <option key={u.id} value={u.nama} />
+                  ))}
+                </datalist>
+              </div>
+              <div>
+                <label htmlFor="skSip" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  No. SIP / STR / NIP (Opsional)
+                </label>
+                <input
+                  id="skSip"
+                  type="text"
+                  value={skSip}
+                  onChange={(e) => setSkSip(e.target.value)}
+                  placeholder="Contoh: SIP. 440/123/2025"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label htmlFor="skCatatan" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Catatan Tambahan (Opsional)
+                </label>
+                <input
+                  id="skCatatan"
+                  type="text"
+                  value={skCatatan}
+                  onChange={(e) => setSkCatatan(e.target.value)}
+                  placeholder="Contoh: Disarankan kontrol ulang"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div className="sm:col-span-2 lg:col-span-3 space-y-1.5">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={skShowDiagnosa}
+                    onChange={(e) => setSkShowDiagnosa(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-[#1b6b4a] focus:ring-[#1b6b4a]"
+                  />
+                  Cantumkan diagnosa / keterangan penyakit pada surat
+                </label>
+                {skShowDiagnosa && (
+                  <input
+                    type="text"
+                    value={skDiagnosa}
+                    onChange={(e) => setSkDiagnosa(e.target.value)}
+                    placeholder="Contoh: ISPA / Demam akut"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* Pratinjau A4 Surat Keterangan Sakit */}
+            <div className="rounded-lg border border-slate-200 bg-white p-5 text-xs leading-relaxed text-slate-900 shadow-sm">
+              <div className="flex items-center gap-3 border-b-2 border-[#1b6b4a] pb-3">
+                <div className="h-10 w-10 shrink-0">
+                  <ClinicLogo idSuffix="previewSakit" />
+                </div>
+                <div className="min-w-0">
+                  <div className="font-display text-base font-bold text-[#1b6b4a]">
+                    {settings.nama}
+                  </div>
+                  <div className="text-[11px] text-slate-600">{settings.info}</div>
+                </div>
+              </div>
+
+              <div className="mt-3 text-center">
+                <div className="inline-block border-b border-slate-900 font-display text-sm font-bold">
+                  SURAT KETERANGAN SAKIT
+                </div>
+                <div className="mt-0.5 font-mono text-[11px] text-slate-500">
+                  Nomor: {skNomor || '-'}
+                </div>
+              </div>
+
+              <p className="mt-3 text-[11px]">
+                Yang bertanda tangan di bawah ini, dokter pemeriksa pada{' '}
+                <strong>{settings.nama}</strong>, menerangkan bahwa:
+              </p>
+
+              <table className="mt-2 w-full text-[11px]">
+                <tbody>
+                  <tr>
+                    <td className="w-36 py-0.5 text-slate-600">Nama Lengkap</td>
+                    <td className="w-3 py-0.5">:</td>
+                    <td className="py-0.5 font-bold">{sickTarget.nama}</td>
+                  </tr>
+                  <tr>
+                    <td className="py-0.5 text-slate-600">No. Rekam Medis</td>
+                    <td className="py-0.5">:</td>
+                    <td className="py-0.5 font-mono">{sickTarget.noRM}</td>
+                  </tr>
+                  <tr>
+                    <td className="py-0.5 text-slate-600">NIK</td>
+                    <td className="py-0.5">:</td>
+                    <td className="py-0.5 font-mono">{sickTarget.nik || '-'}</td>
+                  </tr>
+                  <tr>
+                    <td className="py-0.5 text-slate-600">Umur / Jenis Kelamin</td>
+                    <td className="py-0.5">:</td>
+                    <td className="py-0.5">
+                      {sickTarget.umur || '-'} / {sickTarget.jk || '-'}
+                    </td>
+                  </tr>
+                  {skPekerjaan.trim() && (
+                    <tr>
+                      <td className="py-0.5 text-slate-600">Pekerjaan / Instansi</td>
+                      <td className="py-0.5">:</td>
+                      <td className="py-0.5">{skPekerjaan.trim()}</td>
+                    </tr>
+                  )}
+                  <tr>
+                    <td className="py-0.5 align-top text-slate-600">Alamat</td>
+                    <td className="py-0.5 align-top">:</td>
+                    <td className="py-0.5">{sickTarget.alamat || '-'}</td>
+                  </tr>
+                  {skShowDiagnosa && skDiagnosa.trim() && (
+                    <tr>
+                      <td className="py-0.5 align-top text-slate-600">Diagnosa</td>
+                      <td className="py-0.5 align-top">:</td>
+                      <td className="py-0.5">{skDiagnosa.trim()}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+
+              <p className="mt-3 text-[11px]">
+                Berdasarkan hasil pemeriksaan kesehatan yang telah dilakukan, yang bersangkutan
+                saat ini dalam keadaan sakit sehingga perlu beristirahat selama{' '}
+                <strong>
+                  {Math.max(1, Math.floor(skHari || 1))} (
+                  {numberToTerbilang(Math.max(1, Math.floor(skHari || 1)))}) hari
+                </strong>
+                , terhitung mulai tanggal <strong>{formatLongDateID(skDariISO)}</strong> sampai
+                dengan tanggal <strong>{formatLongDateID(skSampaiISO)}</strong>.
+              </p>
+
+              {skCatatan.trim() && (
+                <p className="mt-2 text-[11px] italic text-slate-600">
+                  Catatan: {skCatatan.trim()}
+                </p>
+              )}
+
+              <p className="mt-2 text-[11px]">
+                Demikian surat keterangan sakit ini dibuat dengan sebenarnya untuk dapat
+                dipergunakan sebagaimana mestinya.
+              </p>
+
+              <div className="mt-4 flex justify-end text-[11px]">
+                <div className="w-52">
+                  <div>{formatLongDateID(skTanggalISO)}</div>
+                  <div>Dokter Pemeriksa,</div>
+                  <div className="font-bold">{settings.nama}</div>
+                  <div className="h-9" />
+                  <div className="border-t border-slate-300 pt-1 font-bold">
+                    {skDokter.trim() || 'dr. Pemeriksa'}
+                  </div>
+                  {skSip.trim() && <div className="text-slate-500">{skSip.trim()}</div>}
+                </div>
+              </div>
+            </div>
           </div>
         )}
       </Modal>
