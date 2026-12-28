@@ -4,6 +4,7 @@ export type ThemeMode = 'light' | 'dark';
 
 export type TabId =
   | 'dash'
+  | 'tv'
   | 'pasien'
   | 'rm'
   | 'obat'
@@ -16,6 +17,7 @@ export interface ClinicSettings {
   info: string;
   tema: ThemeMode;
   loginBg?: string;
+  lastBackupISO?: string;
 }
 
 export interface StaffUser {
@@ -38,6 +40,8 @@ export interface Patient {
   alamat: string;
   alamatDetail?: string;
   desa?: string;
+  golDarah?: string;
+  alergi?: string;
 }
 
 export type QueueStatus = 'Menunggu' | 'Selesai';
@@ -97,6 +101,9 @@ export interface MedicalRecord {
   biayaJasa: number;
   resepItems: PrescriptionItem[];
   resepText: string;
+  followUpDateISO?: string;
+  followUpNote?: string;
+  followUpDone?: boolean;
 }
 
 export type PaymentMethod = '-' | 'Tunai' | 'Transfer' | 'QRIS' | 'BON';
@@ -131,6 +138,8 @@ export interface ClinicDatabase {
   rm: MedicalRecord[];
   transaksi: Transaction[];
   icd10: ICD10Item[];
+  calledQueueId?: number | null;
+  calledAt?: string;
 }
 
 export type ToastType = 'success' | 'error' | 'info';
@@ -167,10 +176,57 @@ export interface SickLeaveLetterData {
   patient: Patient;
 }
 
+export interface HealthyCertificateData {
+  nomorSurat: string;
+  tanggalSuratISO: string;
+  keperluan: string;
+  tensi: string;
+  tb: string;
+  bb: string;
+  nadi: string;
+  butaWarna: 'Tidak' | 'Parsial' | 'Total';
+  kesimpulan: 'SEHAT' | 'SEHAT DENGAN CATATAN';
+  catatan: string;
+  namaDokter: string;
+  noSipDokter: string;
+  patient: Patient;
+}
+
+export interface ReferralLetterData {
+  nomorSurat: string;
+  tanggalSuratISO: string;
+  tujuanFaskes: string;
+  poliTujuan: string;
+  alasanRujukan: string;
+  keluhanUtama: string;
+  tensi: string;
+  tb: string;
+  bb: string;
+  diagnosaSementara: string;
+  terapiSementara: string;
+  namaDokter: string;
+  noSipDokter: string;
+  patient: Patient;
+}
+
+export interface PrescriptionPrintData {
+  jenis: 'RESEP' | 'COPY RESEP';
+  nomorResep: string;
+  tanggalISO: string;
+  namaDokter: string;
+  noSipDokter: string;
+  catatan: string;
+  patient: Patient | null;
+  record: MedicalRecord;
+}
+
 export type PrintPayload =
   | { kind: 'kartu'; patient: Patient }
   | { kind: 'resume'; record: MedicalRecord }
   | { kind: 'struk'; transaction: Transaction }
   | { kind: 'riwayat'; patient: Patient | null; noRM: string; records: MedicalRecord[] }
   | { kind: 'penagihan'; data: PenagihanLetterData }
-  | { kind: 'sakit'; data: SickLeaveLetterData };
+  | { kind: 'sakit'; data: SickLeaveLetterData }
+  | { kind: 'sehat'; data: HealthyCertificateData }
+  | { kind: 'rujukan'; data: ReferralLetterData }
+  | { kind: 'resep'; data: PrescriptionPrintData };

@@ -81,6 +81,8 @@ export function createInitialSeedDatabase(): ClinicDatabase {
         hp: '081223344551',
         desa: 'Kembaran Kulon',
         alamat: 'Desa Kembaran Kulon, RT 002/RW 001, Kec. Purbalingga, Kab. Purbalingga, Jawa Tengah',
+        golDarah: 'A+',
+        alergi: '',
       },
       {
         id: 1002,
@@ -92,6 +94,8 @@ export function createInitialSeedDatabase(): ClinicDatabase {
         hp: '081345678902',
         desa: 'Kembaran Kulon',
         alamat: 'Desa Kembaran Kulon, RT 004/RW 002, Kec. Purbalingga, Kab. Purbalingga, Jawa Tengah',
+        golDarah: 'O+',
+        alergi: 'Amoxicillin, Seafood',
       },
       {
         id: 1003,
@@ -103,6 +107,8 @@ export function createInitialSeedDatabase(): ClinicDatabase {
         hp: '085678912303',
         desa: 'Wirasana',
         alamat: 'Desa Wirasana, RT 001/RW 003, Kec. Purbalingga, Kab. Purbalingga, Jawa Tengah',
+        golDarah: 'B+',
+        alergi: 'Aspirin / NSAID',
       },
       {
         id: 1004,
@@ -114,6 +120,8 @@ export function createInitialSeedDatabase(): ClinicDatabase {
         hp: '082134567804',
         desa: 'Bancarkembar',
         alamat: 'Desa Bancarkembar, RT 003/RW 001, Kec. Purwokerto Utara, Kab. Banyumas, Jawa Tengah',
+        golDarah: 'AB+',
+        alergi: '',
       },
     ],
     obat: [
@@ -205,6 +213,9 @@ export function createInitialSeedDatabase(): ClinicDatabase {
           { id: 2003, nama: 'Amlodipine 5mg', harga: 15000, qty: 1, dosis: '1x1 malam', sub: 15000 },
         ],
         resepText: 'Amlodipine 5mg x1 (1x1 malam)',
+        followUpDateISO: today,
+        followUpNote: 'Kontrol evaluasi tekanan darah dan kepatuhan obat',
+        followUpDone: false,
       },
       {
         id: 4003,

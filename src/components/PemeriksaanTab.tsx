@@ -1,18 +1,41 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Pencil, Plus, Printer, Save, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  CalendarClock,
+  Check,
+  ChevronDown,
+  FileDown,
+  FileText,
+  Pencil,
+  Plus,
+  Printer,
+  Save,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  ClinicSettings,
   ICD10Item,
   MedicalRecord,
   Medicine,
   Patient,
   PrescriptionItem,
+  PrescriptionPrintData,
   PrintPayload,
   QueueItem,
+  StaffUser,
 } from '../types';
-import { formatRupiah, getTodayISO } from '../utils';
+import { formatISOToID, formatRupiah, getTodayISO } from '../utils';
+import { formatLongDateID } from '../utils/penagihanPdf';
+import { exportResepPdf, getDefaultNomorResep } from '../utils/resepPdf';
+import { ClinicLogo } from './ClinicLogo';
 import { Modal } from './Modal';
 
 interface PemeriksaanTabProps {
+  settings: ClinicSettings;
+  staffUsers: StaffUser[];
+  currentUser: StaffUser;
   queue: QueueItem[];
   patients: Patient[];
   medicines: Medicine[];
@@ -35,6 +58,8 @@ interface PemeriksaanTabProps {
     labRingkas: string;
     biayaJasa: number;
     resepItems: PrescriptionItem[];
+    followUpDateISO?: string;
+    followUpNote?: string;
   }) => boolean;
   onUpdateMedicalRecord: (payload: {
     id: number;
@@ -50,6 +75,9 @@ interface PemeriksaanTabProps {
     biayaJasa: number;
     resepItems: PrescriptionItem[];
     resepText: string;
+    followUpDateISO?: string;
+    followUpNote?: string;
+    followUpDone?: boolean;
   }) => boolean;
   onPrint: (payload: PrintPayload) => void;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
@@ -70,6 +98,9 @@ const LAB_FIELDS = [
 ] as const;
 
 export function PemeriksaanTab({
+  settings,
+  staffUsers,
+  currentUser,
   queue,
   patients,
   medicines,
@@ -100,9 +131,18 @@ export function PemeriksaanTab({
   const [plan, setPlan] = useState('');
   const [labs, setLabs] = useState<Record<string, string>>({});
   const [biayaJasa, setBiayaJasa] = useState(50000);
+  const [followUpDateISO, setFollowUpDateISO] = useState('');
+  const [followUpNote, setFollowUpNote] = useState('');
 
-  // ICD-10
+  // ICD-10 searchable combobox
   const [selectedICDCode, setSelectedICDCode] = useState(icdList[0]?.kode || '');
+  const [icdQuery, setIcdQuery] = useState(
+    icdList[0] ? `${icdList[0].kode} - ${icdList[0].nama}` : ''
+  );
+  const [icdDropdownOpen, setIcdDropdownOpen] = useState(false);
+  const [icdHighlightIdx, setIcdHighlightIdx] = useState(0);
+  const [icdTypingFilter, setIcdTypingFilter] = useState(false);
+  const icdBoxRef = useRef<HTMLDivElement>(null);
   const [checkedQuestions, setCheckedQuestions] = useState<string[]>([]);
   const [icdModalOpen, setIcdModalOpen] = useState(false);
   const [newICDKode, setNewICDKode] = useState('');
@@ -133,6 +173,67 @@ export function PemeriksaanTab({
   const [editMedId, setEditMedId] = useState('');
   const [editMedQty, setEditMedQty] = useState(1);
   const [editMedDosis, setEditMedDosis] = useState('');
+  const [editFollowUpDate, setEditFollowUpDate] = useState('');
+  const [editFollowUpNote, setEditFollowUpNote] = useState('');
+
+  // Modal Resep & Copy Resep
+  const [resepTarget, setResepTarget] = useState<MedicalRecord | null>(null);
+  const [resepJenis, setResepJenis] = useState<'RESEP' | 'COPY RESEP'>('RESEP');
+  const [resepNomor, setResepNomor] = useState('');
+  const [resepDokter, setResepDokter] = useState('');
+  const [resepSip, setResepSip] = useState('');
+  const [resepCatatan, setResepCatatan] = useState('');
+
+  const doctorUsers = useMemo(
+    () => staffUsers.filter((u) => u.role === 'Dokter'),
+    [staffUsers]
+  );
+
+  const openResepModal = (r: MedicalRecord) => {
+    const defaultDoctor =
+      currentUser.role === 'Dokter'
+        ? currentUser.nama
+        : doctorUsers[0]?.nama || 'dr. Pemeriksa';
+    setResepTarget(r);
+    setResepJenis('RESEP');
+    setResepNomor(getDefaultNomorResep(r, settings.nama));
+    setResepDokter(defaultDoctor);
+    setResepSip('');
+    setResepCatatan('');
+  };
+
+  const resepPatient = useMemo(
+    () =>
+      resepTarget
+        ? patients.find((p) => p.noRM === resepTarget.noRM) || null
+        : null,
+    [resepTarget, patients]
+  );
+
+  const buildResepData = (): PrescriptionPrintData | null => {
+    if (!resepTarget) return null;
+    return {
+      jenis: resepJenis,
+      nomorResep: resepNomor.trim() || getDefaultNomorResep(resepTarget, settings.nama),
+      tanggalISO: resepTarget.isoDate || getTodayISO(),
+      namaDokter: resepDokter.trim() || 'dr. Pemeriksa',
+      noSipDokter: resepSip.trim(),
+      catatan: resepCatatan,
+      patient: resepPatient,
+      record: resepTarget,
+    };
+  };
+
+  const handleExportResepPdf = () => {
+    const data = buildResepData();
+    if (!data) return;
+    try {
+      const fileName = exportResepPdf(settings, data);
+      onNotify(`${data.jenis === 'COPY RESEP' ? 'Copy resep' : 'Resep'} diekspor: ${fileName}`, 'success');
+    } catch {
+      onNotify('Gagal membuat file PDF resep.', 'error');
+    }
+  };
 
   // Auto-select queue item when arriving from Dashboard "Periksa" button
   useEffect(() => {
@@ -147,6 +248,16 @@ export function PemeriksaanTab({
     [waitingQueue, selectedQueueId]
   );
 
+  const selectedPatientProfile = useMemo(
+    () =>
+      selectedQueue
+        ? patients.find((p) => p.noRM === selectedQueue.noRM) ||
+          patients.find((p) => p.id === selectedQueue.pasienId) ||
+          null
+        : null,
+    [selectedQueue, patients]
+  );
+
   const selectedPatientHistory = useMemo(
     () =>
       selectedQueue ? records.filter((r) => r.noRM === selectedQueue.noRM) : [],
@@ -157,6 +268,55 @@ export function PemeriksaanTab({
     () => icdList.find((i) => i.kode === selectedICDCode) || icdList[0] || null,
     [icdList, selectedICDCode]
   );
+
+  const filteredICDList = useMemo(() => {
+    const q = icdTypingFilter ? icdQuery.trim().toLowerCase() : '';
+    if (!q) return icdList;
+    return icdList.filter(
+      (item) =>
+        item.kode.toLowerCase().includes(q) ||
+        item.nama.toLowerCase().includes(q) ||
+        `${item.kode} - ${item.nama}`.toLowerCase().includes(q)
+    );
+  }, [icdList, icdQuery, icdTypingFilter]);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (icdBoxRef.current && !icdBoxRef.current.contains(e.target as Node)) {
+        setIcdDropdownOpen(false);
+        setIcdTypingFilter(false);
+        if (activeICD) {
+          setIcdQuery(`${activeICD.kode} - ${activeICD.nama}`);
+        }
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [activeICD]);
+
+  const handleSelectICDOption = (item: ICD10Item) => {
+    setSelectedICDCode(item.kode);
+    setIcdQuery(`${item.kode} - ${item.nama}`);
+    setIcdTypingFilter(false);
+    setIcdDropdownOpen(false);
+    setCheckedQuestions([]);
+  };
+
+  const openQuickAddICDModal = (seedText?: string) => {
+    const clean = (seedText || '').trim();
+    if (clean) {
+      if (/^[A-Za-z]\d{2}(\.\d+)?$/.test(clean)) {
+        setNewICDKode(clean.toUpperCase());
+        setNewICDNama('');
+      } else {
+        setNewICDKode('');
+        setNewICDNama(clean);
+      }
+    }
+    setIcdDropdownOpen(false);
+    setIcdTypingFilter(false);
+    setIcdModalOpen(true);
+  };
 
   const availableMeds = useMemo(() => {
     const q = medSearch.trim().toLowerCase();
@@ -209,13 +369,19 @@ export function PemeriksaanTab({
   };
 
   const handleSaveNewICD = () => {
+    const savedKode = newICDKode.trim().toUpperCase();
+    const savedNama = newICDNama.trim();
     const ok = onSaveICD10({
       kode: newICDKode,
       nama: newICDNama,
       pertanyaan: newICDQuestions.split('\n'),
     });
     if (ok) {
-      setSelectedICDCode(newICDKode.trim().toUpperCase());
+      setSelectedICDCode(savedKode);
+      setIcdQuery(`${savedKode} - ${savedNama}`);
+      setIcdTypingFilter(false);
+      setIcdDropdownOpen(false);
+      setCheckedQuestions([]);
       setIcdModalOpen(false);
       setNewICDKode('');
       setNewICDNama('');
@@ -279,6 +445,8 @@ export function PemeriksaanTab({
       labRingkas,
       biayaJasa,
       resepItems: cart,
+      followUpDateISO,
+      followUpNote,
     });
 
     if (ok) {
@@ -293,6 +461,8 @@ export function PemeriksaanTab({
       setLabs({});
       setCart([]);
       setBiayaJasa(50000);
+      setFollowUpDateISO('');
+      setFollowUpNote('');
     }
   };
 
@@ -314,6 +484,8 @@ export function PemeriksaanTab({
     setEditMedId(medicines[0] ? String(medicines[0].id) : '');
     setEditMedQty(1);
     setEditMedDosis('');
+    setEditFollowUpDate(r.followUpDateISO || '');
+    setEditFollowUpNote(r.followUpNote || '');
   };
 
   const syncEditText = (items: PrescriptionItem[]) =>
@@ -375,6 +547,8 @@ export function PemeriksaanTab({
       biayaJasa: editBiayaJasa,
       resepItems: editCart,
       resepText: editResepText,
+      followUpDateISO: editFollowUpDate,
+      followUpNote: editFollowUpNote,
     });
     if (ok) setEditingRM(null);
   };
@@ -424,9 +598,41 @@ export function PemeriksaanTab({
           </div>
         </div>
 
+        {/* Peringatan Alergi & Golongan Darah (Tampil Menonjol saat Pemeriksaan) */}
+        {selectedQueue && (
+          <div
+            className={`mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-xs ${
+              selectedPatientProfile?.alergi
+                ? 'border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-100'
+                : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300'
+            }`}
+          >
+            <div className="flex items-start gap-2.5">
+              {selectedPatientProfile?.alergi ? (
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-600 dark:text-red-400" />
+              ) : null}
+              <div>
+                <div className="font-bold">
+                  {selectedPatientProfile?.alergi
+                    ? `PERINGATAN ALERGI: ${selectedPatientProfile.alergi}`
+                    : 'Riwayat Alergi: Belum ada catatan alergi'}
+                </div>
+                <div className="mt-0.5 text-[11px] opacity-85">
+                  {selectedPatientProfile?.alergi
+                    ? 'Harap perhatikan kembali sebelum meresepkan obat atau herbal.'
+                    : 'Perbarui di menu Data Pasien bila pasien memiliki alergi obat/makanan.'}
+                </div>
+              </div>
+            </div>
+            <div className="rounded-md border border-current/20 bg-white/80 px-3 py-1.5 font-mono text-xs font-bold text-slate-900 dark:bg-slate-900/70 dark:text-slate-100">
+              Gol. Darah: {selectedPatientProfile?.golDarah || '-'}
+            </div>
+          </div>
+        )}
+
         {/* Panel Riwayat Penyakit Pasien Otomatis */}
         {selectedQueue && (
-          <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+          <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-slate-950/60">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <strong className="text-xs font-bold text-[#1b6b4a] dark:text-emerald-400">
                 Riwayat Penyakit: {selectedQueue.nama} ({selectedQueue.noRM})
@@ -534,21 +740,148 @@ export function PemeriksaanTab({
             </button>
           </div>
 
-          <select
-            id="icdSelect"
-            value={selectedICDCode}
-            onChange={(e) => {
-              setSelectedICDCode(e.target.value);
-              setCheckedQuestions([]);
-            }}
-            className={inputCls}
-          >
-            {icdList.map((item) => (
-              <option key={item.kode} value={item.kode}>
-                {item.kode} - {item.nama}
-              </option>
-            ))}
-          </select>
+          <div ref={icdBoxRef} className="relative">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                id="icdSelect"
+                type="text"
+                role="combobox"
+                aria-expanded={icdDropdownOpen}
+                aria-controls="icdOptionsList"
+                aria-autocomplete="list"
+                autoComplete="off"
+                value={icdQuery}
+                placeholder="Ketik kode ICD-10 atau nama penyakit..."
+                onFocus={(e) => {
+                  setIcdDropdownOpen(true);
+                  setIcdHighlightIdx(0);
+                  e.currentTarget.select();
+                }}
+                onChange={(e) => {
+                  setIcdQuery(e.target.value);
+                  setIcdTypingFilter(true);
+                  setIcdDropdownOpen(true);
+                  setIcdHighlightIdx(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setIcdDropdownOpen(true);
+                    setIcdHighlightIdx((i) =>
+                      filteredICDList.length > 0 ? (i + 1) % filteredICDList.length : 0
+                    );
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setIcdDropdownOpen(true);
+                    setIcdHighlightIdx((i) =>
+                      filteredICDList.length > 0
+                        ? (i - 1 + filteredICDList.length) % filteredICDList.length
+                        : 0
+                    );
+                  } else if (e.key === 'Enter' && icdDropdownOpen) {
+                    const chosen = filteredICDList[icdHighlightIdx];
+                    if (chosen) {
+                      e.preventDefault();
+                      handleSelectICDOption(chosen);
+                    }
+                  } else if (e.key === 'Escape') {
+                    setIcdDropdownOpen(false);
+                    setIcdTypingFilter(false);
+                    if (activeICD) {
+                      setIcdQuery(`${activeICD.kode} - ${activeICD.nama}`);
+                    }
+                  }
+                }}
+                className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-14 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1b6b4a] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+              <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
+                {icdQuery && (
+                  <button
+                    type="button"
+                    aria-label="Hapus pencarian ICD-10"
+                    onClick={() => {
+                      setIcdQuery('');
+                      setIcdTypingFilter(true);
+                      setIcdDropdownOpen(true);
+                      setIcdHighlightIdx(0);
+                    }}
+                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Tampilkan daftar ICD-10"
+                  onClick={() => {
+                    setIcdDropdownOpen((open) => !open);
+                    setIcdTypingFilter(false);
+                    setIcdHighlightIdx(0);
+                  }}
+                  className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                >
+                  <ChevronDown
+                    className={`h-4 w-4 transition-transform ${
+                      icdDropdownOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {icdDropdownOpen && (
+              <div
+                id="icdOptionsList"
+                role="listbox"
+                className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+              >
+                {filteredICDList.length === 0 ? (
+                  <div className="space-y-2 p-2.5 text-center text-xs text-slate-500 dark:text-slate-400">
+                    <div>Tidak ditemukan kode ICD-10 yang cocok dengan &ldquo;{icdQuery}&rdquo;.</div>
+                    <button
+                      type="button"
+                      onClick={() => openQuickAddICDModal(icdQuery)}
+                      className="inline-flex items-center gap-1 rounded-md bg-[#1b6b4a] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0f4c35]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Tambah &ldquo;{icdQuery.trim()}&rdquo; ke ICD-10
+                    </button>
+                  </div>
+                ) : (
+                  filteredICDList.map((item, idx) => {
+                    const isSelected = activeICD?.kode === item.kode;
+                    const isHighlighted = idx === icdHighlightIdx;
+                    return (
+                      <button
+                        key={item.kode}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onMouseEnter={() => setIcdHighlightIdx(idx)}
+                        onClick={() => handleSelectICDOption(item)}
+                        className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-xs transition-colors ${
+                          isHighlighted
+                            ? 'bg-emerald-50 text-slate-900 dark:bg-emerald-950/50 dark:text-slate-100'
+                            : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span className="truncate">
+                          <span className="mr-2 font-mono font-bold text-[#1b6b4a] dark:text-emerald-400">
+                            {item.kode}
+                          </span>
+                          <span className="font-medium">{item.nama}</span>
+                        </span>
+                        {isSelected && (
+                          <Check className="h-3.5 w-3.5 shrink-0 text-[#1b6b4a] dark:text-emerald-400" />
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
 
           <div className="mt-2.5 space-y-1.5">
             {activeICD?.pertanyaan?.length ? (
@@ -785,6 +1118,41 @@ export function PemeriksaanTab({
           </div>
         </div>
 
+        {/* Jadwal Kontrol Ulang (Opsional) */}
+        <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
+          <div className="mb-2.5 flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200">
+            <CalendarClock className="h-4 w-4 text-[#1b6b4a] dark:text-emerald-400" />
+            Jadwal Kontrol Ulang / Follow-Up (Opsional)
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div>
+              <label htmlFor="rmFollowUpDate" className={labelCls}>
+                Tanggal Kontrol Ulang
+              </label>
+              <input
+                id="rmFollowUpDate"
+                type="date"
+                value={followUpDateISO}
+                onChange={(e) => setFollowUpDateISO(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label htmlFor="rmFollowUpNote" className={labelCls}>
+                Catatan Kontrol (akan muncul di pengingat WA)
+              </label>
+              <input
+                id="rmFollowUpNote"
+                type="text"
+                value={followUpNote}
+                onChange={(e) => setFollowUpNote(e.target.value)}
+                placeholder="Contoh: Cek tensi ulang & evaluasi obat"
+                className={inputCls}
+              />
+            </div>
+          </div>
+        </div>
+
         {/* Biaya Jasa & Simpan */}
         <div className="mt-5 grid grid-cols-1 gap-3.5 md:grid-cols-12 md:items-end">
           <div className="md:col-span-4">
@@ -876,7 +1244,12 @@ export function PemeriksaanTab({
                       {r.a || '-'}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 max-w-[240px]">
-                      {r.resepText || '-'}
+                      <div>{r.resepText || '-'}</div>
+                      {r.followUpDateISO && !r.followUpDone && (
+                        <div className="mt-0.5 text-[11px] font-medium text-[#1b6b4a] dark:text-emerald-400 tabular-nums">
+                          Kontrol: {formatISOToID(r.followUpDateISO)}
+                        </div>
+                      )}
                     </td>
                     <td className="px-5 py-3 text-right">
                       <div className="inline-flex items-center justify-end gap-1">
@@ -890,6 +1263,15 @@ export function PemeriksaanTab({
                             Edit
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => openResepModal(r)}
+                          title="Cetak atau ekspor PDF Resep / Copy Resep terpisah"
+                          className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-[#0f4c35] hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950 whitespace-nowrap shrink-0"
+                        >
+                          <FileText className="h-3.5 w-3.5" />
+                          Resep
+                        </button>
                         <button
                           type="button"
                           onClick={() => onPrint({ kind: 'resume', record: r })}
@@ -1232,7 +1614,215 @@ export function PemeriksaanTab({
               className={inputCls}
             />
           </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="editRMFollowUp" className={labelCls}>
+                Jadwal Kontrol Ulang
+              </label>
+              <input
+                id="editRMFollowUp"
+                type="date"
+                value={editFollowUpDate}
+                onChange={(e) => setEditFollowUpDate(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="editRMFollowUpNote" className={labelCls}>
+                Catatan Kontrol
+              </label>
+              <input
+                id="editRMFollowUpNote"
+                type="text"
+                value={editFollowUpNote}
+                onChange={(e) => setEditFollowUpNote(e.target.value)}
+                placeholder="Cek tensi / evaluasi obat..."
+                className={inputCls}
+              />
+            </div>
+          </div>
         </div>
+      </Modal>
+
+      {/* Modal Resep & Copy Resep (Ekspor PDF / Cetak Terpisah) */}
+      <Modal
+        open={Boolean(resepTarget)}
+        onClose={() => setResepTarget(null)}
+        title={`${resepJenis === 'COPY RESEP' ? 'Copy Resep' : 'Resep Obat'} — ${resepTarget?.nama || ''}`}
+        maxWidth="max-w-2xl"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setResepTarget(null)}
+              className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Tutup
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const data = buildResepData();
+                if (!data) return;
+                setResepTarget(null);
+                onPrint({ kind: 'resep', data });
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Cetak
+            </button>
+            <button
+              type="button"
+              onClick={handleExportResepPdf}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b6b4a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0f4c35]"
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              Ekspor PDF (A5)
+            </button>
+          </>
+        }
+      >
+        {resepTarget && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 w-fit dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => setResepJenis('RESEP')}
+                className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  resepJenis === 'RESEP'
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+                }`}
+              >
+                Resep Asli
+              </button>
+              <button
+                type="button"
+                onClick={() => setResepJenis('COPY RESEP')}
+                className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  resepJenis === 'COPY RESEP'
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+                }`}
+              >
+                Copy Resep (Apotek Luar)
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/80 p-3.5 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-950/50">
+              <div>
+                <label className={labelCls}>Nomor Resep</label>
+                <input
+                  type="text"
+                  value={resepNomor}
+                  onChange={(e) => setResepNomor(e.target.value)}
+                  className={`${inputCls} font-mono text-xs`}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Nama Dokter</label>
+                <input
+                  type="text"
+                  list="resepDokterList"
+                  value={resepDokter}
+                  onChange={(e) => setResepDokter(e.target.value)}
+                  className={`${inputCls} text-xs`}
+                />
+                <datalist id="resepDokterList">
+                  {doctorUsers.map((u) => (
+                    <option key={u.id} value={u.nama} />
+                  ))}
+                </datalist>
+              </div>
+              <div>
+                <label className={labelCls}>No. SIP / STR (Opsional)</label>
+                <input
+                  type="text"
+                  value={resepSip}
+                  onChange={(e) => setResepSip(e.target.value)}
+                  placeholder="SIP. 440/123/2025"
+                  className={`${inputCls} font-mono text-xs`}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Catatan Apoteker / Pasien</label>
+                <input
+                  type="text"
+                  value={resepCatatan}
+                  onChange={(e) => setResepCatatan(e.target.value)}
+                  placeholder="Contoh: ne iter / diminum habis"
+                  className={`${inputCls} text-xs`}
+                />
+              </div>
+            </div>
+
+            {/* Pratinjau Lembar Resep */}
+            <div className="rounded-lg border border-slate-200 bg-white p-4 text-xs leading-relaxed text-slate-900 shadow-sm">
+              <div className="flex items-center gap-2.5 border-b-2 border-[#1b6b4a] pb-2">
+                <div className="h-8 w-8 shrink-0">
+                  <ClinicLogo idSuffix="previewResep" />
+                </div>
+                <div>
+                  <div className="font-display text-sm font-bold text-[#1b6b4a]">
+                    {settings.nama}
+                  </div>
+                  <div className="text-[11px] text-slate-500">{settings.info}</div>
+                </div>
+              </div>
+
+              <div className="mt-2.5 text-center">
+                <div className="font-display text-sm font-bold">
+                  {resepJenis === 'COPY RESEP' ? 'COPY RESEP (APOTEK LUAR)' : 'RESEP OBAT'}
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  No: {resepNomor} · {formatLongDateID(resepTarget.isoDate)}
+                </div>
+              </div>
+
+              {resepPatient?.alergi && (
+                <div className="mt-2 rounded border border-red-300 bg-red-50 px-2.5 py-1.5 text-[11px] font-bold text-red-700">
+                  PERINGATAN ALERGI: {resepPatient.alergi}
+                </div>
+              )}
+
+              <div className="mt-3 space-y-2 border-y border-dashed border-slate-300 py-2.5">
+                {(resepTarget.resepItems || []).length > 0 ? (
+                  resepTarget.resepItems.map((item, idx) => (
+                    <div key={`${item.id}-${idx}`} className="flex items-start gap-2">
+                      <span className="font-serif text-base font-bold leading-tight text-[#1b6b4a]">
+                        R/
+                      </span>
+                      <div>
+                        <div className="font-bold">
+                          {item.nama} <span className="font-mono">No. {item.qty}</span>
+                        </div>
+                        <div className="pl-2 text-[11px] italic text-slate-600">
+                          S. {item.dosis || 'Sesuai anjuran'}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="flex items-start gap-2">
+                    <span className="font-serif text-base font-bold leading-tight text-[#1b6b4a]">
+                      R/
+                    </span>
+                    <div className="text-slate-700">
+                      {resepTarget.resepText || 'Tidak ada obat tertulis.'}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-2.5 text-[11px] text-slate-600">
+                <strong>Pasien:</strong> {resepTarget.nama} ({resepTarget.noRM}) ·{' '}
+                <strong>Gol. Darah:</strong> {resepPatient?.golDarah || '-'}
+              </div>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

@@ -35,6 +35,7 @@ interface PengaturanTabProps {
   db: ClinicDatabase;
   currentUser: StaffUser;
   onSaveSettings: (settings: ClinicSettings) => boolean;
+  onMarkBackupDone: () => void;
   onRestoreDatabase: (raw: unknown) => boolean;
   onResetSeed: () => boolean;
   onAddUser: (payload: {
@@ -74,6 +75,7 @@ export function PengaturanTab({
   db,
   currentUser,
   onSaveSettings,
+  onMarkBackupDone,
   onRestoreDatabase,
   onResetSeed,
   onAddUser,
@@ -213,11 +215,20 @@ export function PengaturanTab({
   }, [db.users, filterRole, sortBy]);
 
   const handleBackupJSON = () => {
+    const todayISO = getTodayISO();
+    const snapshot = {
+      ...db,
+      settings: {
+        ...db.settings,
+        lastBackupISO: todayISO,
+      },
+    };
     downloadTextFile(
-      `backup_griya_medistra_${getTodayISO()}.json`,
-      JSON.stringify(db, null, 2),
+      `backup_griya_medistra_${todayISO}.json`,
+      JSON.stringify(snapshot, null, 2),
       'application/json'
     );
+    onMarkBackupDone();
     onNotify('Backup data (.JSON) berhasil diunduh.', 'success');
   };
 
@@ -460,6 +471,16 @@ export function PengaturanTab({
             Reset Data Contoh
           </button>
         </div>
+
+        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          Status Backup Terakhir:{' '}
+          <strong className="text-slate-700 dark:text-slate-200">
+            {db.settings.lastBackupISO
+              ? formatISOToID(db.settings.lastBackupISO)
+              : 'Belum pernah dibackup'}
+          </strong>
+          {' '}— disarankan mengunduh Backup JSON minimal 7 hari sekali.
+        </p>
       </div>
 
       {/* Ringkasan Keuangan Cepat */}

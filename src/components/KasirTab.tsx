@@ -627,12 +627,23 @@ export function KasirTab({
                         {extractDesaName(selectedPatient)}
                       </dd>
                     </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="shrink-0 text-slate-500 dark:text-slate-400">Golongan Darah</dt>
+                      <dd className="text-right font-bold text-slate-900 dark:text-slate-100">
+                        {selectedPatient.golDarah || '-'}
+                      </dd>
+                    </div>
                     <div className="flex justify-between gap-3 border-t border-slate-100 pt-2 dark:border-slate-800">
                       <dt className="shrink-0 text-slate-500 dark:text-slate-400">Alamat</dt>
                       <dd className="text-right leading-relaxed text-slate-800 dark:text-slate-200">
                         {selectedPatient.alamat || '-'}
                       </dd>
                     </div>
+                    {selectedPatient.alergi && (
+                      <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-semibold text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                        Alergi: {selectedPatient.alergi}
+                      </div>
+                    )}
                   </dl>
                 ) : (
                   <div className="space-y-2">

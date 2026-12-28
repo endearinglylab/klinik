@@ -26,6 +26,9 @@ export function PrintPreviewModal({
     riwayat: 'Laporan Riwayat Penyakit Pasien',
     penagihan: 'Surat Penagihan Pembayaran (BON)',
     sakit: 'Surat Keterangan Sakit',
+    sehat: 'Surat Keterangan Sehat',
+    rujukan: 'Surat Rujukan Medis',
+    resep: payload.kind === 'resep' && payload.data.jenis === 'COPY RESEP' ? 'Copy Resep' : 'Resep Obat',
   };
 
   return (
@@ -123,6 +126,21 @@ function PrintDocument({
             <span className="text-slate-500 shrink-0">Alamat</span>
             <span className="text-right text-xs">{p.alamat || '-'}</span>
           </div>
+          {(p.golDarah || p.alergi) && (
+            <div className="mt-2 space-y-1 border-t border-dashed border-slate-300 pt-2 text-xs">
+              {p.golDarah && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Gol. Darah</span>
+                  <span className="font-bold text-slate-900">{p.golDarah}</span>
+                </div>
+              )}
+              {p.alergi && (
+                <div className="rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700">
+                  Alergi: {p.alergi}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -358,6 +376,358 @@ function PrintDocument({
               {d.namaDokter || 'dr. Pemeriksa'}
             </div>
             {d.noSipDokter && <div className="text-slate-600">{d.noSipDokter}</div>}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (payload.kind === 'sehat') {
+    const d = payload.data;
+    const p = d.patient;
+    return (
+      <div className="space-y-4 text-xs leading-relaxed text-slate-900">
+        <div className="flex items-center gap-3 border-b-2 border-[#1b6b4a] pb-3">
+          <div className="h-11 w-11 shrink-0">
+            <ClinicLogo idSuffix="printSehat" />
+          </div>
+          <div>
+            <h3 className="font-display text-lg font-bold text-[#1b6b4a]">
+              {settings.nama}
+            </h3>
+            <p className="text-[11px] text-slate-600">{settings.info}</p>
+          </div>
+        </div>
+
+        <div className="text-center">
+          <h4 className="inline-block border-b border-slate-900 font-display text-sm font-bold tracking-wide">
+            SURAT KETERANGAN SEHAT
+          </h4>
+          <div className="mt-1 font-mono text-[11px] text-slate-600">
+            Nomor: {d.nomorSurat || '-'}
+          </div>
+        </div>
+
+        <p>
+          Yang bertanda tangan di bawah ini, dokter pemeriksa pada{' '}
+          <strong>{settings.nama}</strong>, menerangkan bahwa telah memeriksa kesehatan dari:
+        </p>
+
+        <table className="w-full text-[11px]">
+          <tbody>
+            <tr>
+              <td className="w-40 py-0.5 text-slate-600">Nama Lengkap</td>
+              <td className="w-3 py-0.5">:</td>
+              <td className="py-0.5 font-bold">{p.nama}</td>
+            </tr>
+            <tr>
+              <td className="py-0.5 text-slate-600">No. Rekam Medis</td>
+              <td className="py-0.5">:</td>
+              <td className="py-0.5 font-mono">{p.noRM}</td>
+            </tr>
+            <tr>
+              <td className="py-0.5 text-slate-600">NIK</td>
+              <td className="py-0.5">:</td>
+              <td className="py-0.5 font-mono">{p.nik || '-'}</td>
+            </tr>
+            <tr>
+              <td className="py-0.5 text-slate-600">Umur / Jenis Kelamin</td>
+              <td className="py-0.5">:</td>
+              <td className="py-0.5">
+                {p.umur || '-'} / {p.jk || '-'}
+              </td>
+            </tr>
+            <tr>
+              <td className="py-0.5 text-slate-600">Golongan Darah</td>
+              <td className="py-0.5">:</td>
+              <td className="py-0.5">{p.golDarah || '-'}</td>
+            </tr>
+            <tr>
+              <td className="py-0.5 align-top text-slate-600">Alamat</td>
+              <td className="py-0.5 align-top">:</td>
+              <td className="py-0.5">{p.alamat || '-'}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div className="rounded-lg border border-slate-300 bg-slate-50 p-3 text-[11px]">
+          <div className="mb-1.5 font-bold text-[#1b6b4a]">Hasil Pemeriksaan Fisik Ringkas</div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <div>Tekanan Darah: <strong>{d.tensi || '-'}</strong></div>
+            <div>Denyut Nadi: <strong>{d.nadi ? `${d.nadi} x/menit` : '-'}</strong></div>
+            <div>Tinggi Badan: <strong>{d.tb ? `${d.tb} cm` : '-'}</strong></div>
+            <div>Berat Badan: <strong>{d.bb ? `${d.bb} kg` : '-'}</strong></div>
+            <div className="col-span-2">Tes Buta Warna: <strong>{d.butaWarna}</strong></div>
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-[#1b6b4a]/40 bg-emerald-50/70 px-3 py-2 text-[11px]">
+          <div className="font-bold text-[#1b6b4a]">Kesimpulan Pemeriksaan</div>
+          <div className="text-sm font-bold text-slate-900">
+            Yang bersangkutan dinyatakan: {d.kesimpulan}
+          </div>
+        </div>
+
+        <p>
+          {d.keperluan.trim()
+            ? `Surat keterangan sehat ini dibuat untuk keperluan: ${d.keperluan.trim()}.`
+            : 'Surat keterangan sehat ini dibuat atas permintaan yang bersangkutan untuk dipergunakan sebagaimana mestinya.'}
+        </p>
+
+        {d.catatan.trim() && (
+          <p className="text-[11px] italic text-slate-600">Catatan: {d.catatan.trim()}</p>
+        )}
+
+        <div className="flex justify-end pt-4">
+          <div className="w-56 text-left text-[11px]">
+            <div>{formatLongDateID(d.tanggalSuratISO)}</div>
+            <div>Dokter Pemeriksa,</div>
+            <div className="font-bold">{settings.nama}</div>
+            <div className="h-14" />
+            <div className="border-t border-slate-300 pt-1 font-bold">
+              {d.namaDokter || 'dr. Pemeriksa'}
+            </div>
+            {d.noSipDokter && <div className="text-slate-600">{d.noSipDokter}</div>}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (payload.kind === 'rujukan') {
+    const d = payload.data;
+    const p = d.patient;
+    return (
+      <div className="space-y-3.5 text-xs leading-relaxed text-slate-900">
+        <div className="flex items-center gap-3 border-b-2 border-[#1b6b4a] pb-3">
+          <div className="h-11 w-11 shrink-0">
+            <ClinicLogo idSuffix="printRujukan" />
+          </div>
+          <div>
+            <h3 className="font-display text-lg font-bold text-[#1b6b4a]">
+              {settings.nama}
+            </h3>
+            <p className="text-[11px] text-slate-600">{settings.info}</p>
+          </div>
+        </div>
+
+        <div className="text-center">
+          <h4 className="inline-block border-b border-slate-900 font-display text-sm font-bold tracking-wide">
+            SURAT RUJUKAN MEDIS
+          </h4>
+          <div className="mt-1 font-mono text-[11px] text-slate-600">
+            Nomor: {d.nomorSurat || '-'}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap justify-between gap-2 text-[11px]">
+          <div>
+            <div>Kepada Yth.</div>
+            <div className="font-bold">
+              Dokter / Sejawat {d.poliTujuan.trim() ? `Poli ${d.poliTujuan.trim()}` : 'Pemeriksa'}
+            </div>
+            <div className="font-bold">{d.tujuanFaskes.trim() || 'Fasilitas Kesehatan Tujuan'}</div>
+            <div>Di tempat</div>
+          </div>
+          <div className="font-medium">{formatLongDateID(d.tanggalSuratISO)}</div>
+        </div>
+
+        <p>
+          Dengan hormat, bersama surat ini kami dari <strong>{settings.nama}</strong> mohon
+          pemeriksaan dan penanganan lebih lanjut terhadap pasien berikut:
+        </p>
+
+        <table className="w-full text-[11px]">
+          <tbody>
+            <tr>
+              <td className="w-40 py-0.5 text-slate-600">Nama Lengkap</td>
+              <td className="w-3 py-0.5">:</td>
+              <td className="py-0.5 font-bold">{p.nama}</td>
+            </tr>
+            <tr>
+              <td className="py-0.5 text-slate-600">No. RM / NIK</td>
+              <td className="py-0.5">:</td>
+              <td className="py-0.5 font-mono">
+                {p.noRM} / {p.nik || '-'}
+              </td>
+            </tr>
+            <tr>
+              <td className="py-0.5 text-slate-600">Umur / JK</td>
+              <td className="py-0.5">:</td>
+              <td className="py-0.5">
+                {p.umur || '-'} / {p.jk || '-'}
+              </td>
+            </tr>
+            <tr>
+              <td className="py-0.5 text-slate-600">Gol. Darah / Alergi</td>
+              <td className="py-0.5">:</td>
+              <td className={`py-0.5 ${p.alergi ? 'font-bold text-red-700' : ''}`}>
+                {p.golDarah || '-'} / {p.alergi || 'Tidak ada catatan'}
+              </td>
+            </tr>
+            <tr>
+              <td className="py-0.5 align-top text-slate-600">Alamat</td>
+              <td className="py-0.5 align-top">:</td>
+              <td className="py-0.5">{p.alamat || '-'}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div className="border-t border-[#1b6b4a] pt-2 text-[11px]">
+          <div className="mb-1.5 font-bold text-[#1b6b4a]">Ringkasan Klinis &amp; Alasan Rujukan</div>
+          <table className="w-full">
+            <tbody>
+              <tr>
+                <td className="w-40 py-0.5 align-top text-slate-600">Keluhan Utama</td>
+                <td className="w-3 py-0.5 align-top">:</td>
+                <td className="py-0.5">{d.keluhanUtama || '-'}</td>
+              </tr>
+              <tr>
+                <td className="py-0.5 align-top text-slate-600">Tanda Vital</td>
+                <td className="py-0.5 align-top">:</td>
+                <td className="py-0.5">
+                  TD {d.tensi || '-'} · TB {d.tb || '-'} cm · BB {d.bb || '-'} kg
+                </td>
+              </tr>
+              <tr>
+                <td className="py-0.5 align-top text-slate-600">Diagnosa Sementara</td>
+                <td className="py-0.5 align-top">:</td>
+                <td className="py-0.5 font-bold">{d.diagnosaSementara || '-'}</td>
+              </tr>
+              <tr>
+                <td className="py-0.5 align-top text-slate-600">Terapi / Obat</td>
+                <td className="py-0.5 align-top">:</td>
+                <td className="py-0.5">{d.terapiSementara || '-'}</td>
+              </tr>
+              <tr>
+                <td className="py-0.5 align-top text-slate-600">Alasan Rujukan</td>
+                <td className="py-0.5 align-top">:</td>
+                <td className="py-0.5">{d.alasanRujukan || '-'}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          Demikian surat rujukan ini kami sampaikan. Atas perhatian dan kerja sama Sejawat, kami
+          ucapkan terima kasih.
+        </p>
+
+        <div className="flex justify-end pt-3">
+          <div className="w-56 text-left text-[11px]">
+            <div>{formatLongDateID(d.tanggalSuratISO)}</div>
+            <div>Salam sejawat, Dokter Perujuk,</div>
+            <div className="font-bold">{settings.nama}</div>
+            <div className="h-14" />
+            <div className="border-t border-slate-300 pt-1 font-bold">
+              {d.namaDokter || 'dr. Pemeriksa'}
+            </div>
+            {d.noSipDokter && <div className="text-slate-600">{d.noSipDokter}</div>}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (payload.kind === 'resep') {
+    const d = payload.data;
+    const p = d.patient;
+    const items = Array.isArray(d.record.resepItems) ? d.record.resepItems : [];
+    const isCopy = d.jenis === 'COPY RESEP';
+    return (
+      <div className="mx-auto max-w-md space-y-3 text-xs leading-relaxed text-slate-900">
+        <div className="flex items-center gap-3 border-b-2 border-[#1b6b4a] pb-2.5">
+          <div className="h-10 w-10 shrink-0">
+            <ClinicLogo idSuffix="printResep" />
+          </div>
+          <div>
+            <h3 className="font-display text-base font-bold text-[#1b6b4a]">
+              {settings.nama}
+            </h3>
+            <p className="text-[11px] text-slate-600">{settings.info}</p>
+          </div>
+        </div>
+
+        <div className="text-center">
+          <h4 className="font-display text-sm font-bold tracking-wide">
+            {isCopy ? 'COPY RESEP (APOTEK LUAR)' : 'RESEP OBAT'}
+          </h4>
+          <div className="text-[11px] text-slate-500">
+            No: <span className="font-mono">{d.nomorResep || '-'}</span> ·{' '}
+            {formatLongDateID(d.tanggalISO)}
+          </div>
+        </div>
+
+        <div className="text-[11px]">
+          <strong>Dokter:</strong> {d.namaDokter || 'dr. Pemeriksa'}
+          {d.noSipDokter ? <span className="text-slate-500"> · {d.noSipDokter}</span> : null}
+        </div>
+
+        {p?.alergi && (
+          <div className="rounded-md border border-red-300 bg-red-50 px-3 py-1.5 text-[11px] font-bold text-red-700">
+            PERINGATAN ALERGI: {p.alergi}
+          </div>
+        )}
+
+        <div className="space-y-3 border-y border-dashed border-slate-300 py-3">
+          {items.length > 0 ? (
+            items.map((item, idx) => (
+              <div key={`${item.id}-${idx}`} className="flex items-start gap-2.5">
+                <span className="font-serif text-base font-bold leading-tight text-[#1b6b4a]">
+                  R/
+                </span>
+                <div className="flex-1">
+                  <div className="font-bold text-slate-900">
+                    {item.nama}{' '}
+                    <span className="font-mono font-semibold text-slate-700">
+                      No. {item.qty}
+                    </span>
+                  </div>
+                  <div className="pl-2 text-[11px] italic text-slate-600">
+                    S. {item.dosis || 'Sesuai anjuran dokter'}
+                  </div>
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="flex items-start gap-2.5">
+              <span className="font-serif text-base font-bold leading-tight text-[#1b6b4a]">
+                R/
+              </span>
+              <div className="whitespace-pre-line text-slate-800">
+                {d.record.resepText || 'Tidak ada obat tertulis.'}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {d.catatan.trim() && (
+          <p className="text-[11px] italic text-slate-600">Catatan: {d.catatan.trim()}</p>
+        )}
+
+        <div className="flex justify-end pt-2">
+          <div className="w-44 text-left text-[11px]">
+            <div>{formatLongDateID(d.tanggalISO)}</div>
+            <div>{isCopy ? 'PCC / Dokter,' : 'Dokter Pemeriksa,'}</div>
+            <div className="h-10" />
+            <div className="border-t border-slate-300 pt-1 font-bold">
+              {d.namaDokter || 'dr. Pemeriksa'}
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px]">
+          <div className="mb-1 font-bold text-[#1b6b4a]">Identitas Pasien</div>
+          <div>
+            <strong>Nama:</strong> {d.record.nama || p?.nama || '-'} ·{' '}
+            <strong>No. RM:</strong> <span className="font-mono">{d.record.noRM}</span>
+          </div>
+          <div>
+            <strong>Umur:</strong> {p?.umur || '-'} · <strong>Gol. Darah:</strong>{' '}
+            {p?.golDarah || '-'}
+          </div>
+          <div>
+            <strong>Alamat:</strong> {p?.alamat || '-'}
           </div>
         </div>
       </div>

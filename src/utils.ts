@@ -35,6 +35,15 @@ export function getOffsetISO(daysOffset: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+export function daysBetweenISO(fromISO: string, toISO: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromISO) || !/^\d{4}-\d{2}-\d{2}$/.test(toISO)) {
+    return 0;
+  }
+  const [fy, fm, fd] = fromISO.split('-').map(Number);
+  const [ty, tm, td] = toISO.split('-').map(Number);
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
+}
+
 export function formatISOToID(isoStr: string): string {
   if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) {
     return new Date().toLocaleDateString('id-ID');
@@ -160,6 +169,10 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
       )
         ? rawLoginBg
         : fallback.settings.loginBg || DEFAULT_LOGIN_BG,
+    lastBackupISO:
+      typeof parsed.settings?.lastBackupISO === 'string'
+        ? parsed.settings.lastBackupISO
+        : fallback.settings.lastBackupISO,
   };
 
   const users = Array.isArray(parsed.users) && parsed.users.length > 0
@@ -194,7 +207,10 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
         jk: p.jk === 'Perempuan' ? 'Perempuan' : 'Laki-laki',
         hp: String(p.hp || ''),
         alamat: String(p.alamat || ''),
+        alamatDetail: typeof p.alamatDetail === 'string' ? p.alamatDetail : '',
         desa: p.desa || extractDesaName({ desa: '', alamat: p.alamat || '' }),
+        golDarah: typeof p.golDarah === 'string' ? p.golDarah : '',
+        alergi: typeof p.alergi === 'string' ? p.alergi : '',
       }))
     : [];
 
@@ -228,6 +244,9 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
         tgl: r.tgl || formatISOToID(r.isoDate || getTodayISO()),
         biayaJasa: r.biayaJasa != null ? Number(r.biayaJasa) : 50000,
         resepItems: Array.isArray(r.resepItems) ? r.resepItems : [],
+        followUpDateISO: typeof r.followUpDateISO === 'string' ? r.followUpDateISO : '',
+        followUpNote: typeof r.followUpNote === 'string' ? r.followUpNote : '',
+        followUpDone: Boolean(r.followUpDone),
       }))
     : [];
 
@@ -266,5 +285,8 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
     rm,
     transaksi,
     icd10,
+    calledQueueId:
+      typeof parsed.calledQueueId === 'number' ? parsed.calledQueueId : null,
+    calledAt: typeof parsed.calledAt === 'string' ? parsed.calledAt : '',
   };
 }

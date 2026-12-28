@@ -5,21 +5,26 @@
 
 import { useState } from 'react';
 import {
+  AlertCircle,
   BarChart3,
   CreditCard,
+  Download,
   KeyRound,
   LayoutDashboard,
   Leaf,
   LogOut,
+  Monitor,
   Moon,
   Settings,
   Stethoscope,
   Sun,
   Users,
+  X,
 } from 'lucide-react';
 import { ClinicLogo } from './components/ClinicLogo';
 import { DashboardTab } from './components/DashboardTab';
 import { KasirTab } from './components/KasirTab';
+import { LayarAntreanTab } from './components/LayarAntreanTab';
 import { LaporanTab } from './components/LaporanTab';
 import { LoginScreen } from './components/LoginScreen';
 import { Modal, ToastContainer } from './components/Modal';
@@ -30,6 +35,7 @@ import { PengaturanTab } from './components/PengaturanTab';
 import { PrintPreviewModal } from './components/PrintPreviewModal';
 import { useClinicStore } from './hooks/useClinicStore';
 import { PrintPayload, StaffUser, TabId } from './types';
+import { daysBetweenISO, downloadTextFile, formatISOToID, getTodayISO } from './utils';
 
 interface NavTabDef {
   id: TabId;
@@ -40,6 +46,7 @@ interface NavTabDef {
 
 const NAV_TABS: NavTabDef[] = [
   { id: 'dash', label: 'Dashboard & Antrean', icon: LayoutDashboard },
+  { id: 'tv', label: 'Layar Antrean', icon: Monitor },
   { id: 'pasien', label: 'Data Pasien', icon: Users },
   { id: 'rm', label: 'Pemeriksaan & RM', icon: Stethoscope },
   { id: 'obat', label: 'Stok Obat & Herbal', icon: Leaf },
@@ -53,6 +60,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('dash');
   const [pendingQueueId, setPendingQueueId] = useState<number | null>(null);
   const [printPayload, setPrintPayload] = useState<PrintPayload | null>(null);
+  const [backupBannerDismissed, setBackupBannerDismissed] = useState(false);
 
   // Modal Ubah / Reset PIN (khusus Admin)
   const [pinTargetUser, setPinTargetUser] = useState<StaffUser | null>(null);
@@ -125,6 +133,34 @@ export default function App() {
     !store.isAdmin && (activeTab === 'lap' || activeTab === 'set')
       ? 'dash'
       : activeTab;
+
+  const todayISO = getTodayISO();
+  const lastBackupISO = store.db.settings.lastBackupISO;
+  const daysSinceBackup = lastBackupISO
+    ? daysBetweenISO(lastBackupISO, todayISO)
+    : null;
+  const showBackupReminder =
+    store.isAdmin &&
+    !backupBannerDismissed &&
+    effectiveTab !== 'tv' &&
+    (daysSinceBackup === null || daysSinceBackup >= 7);
+
+  const handleQuickBackup = () => {
+    const snapshot = {
+      ...store.db,
+      settings: {
+        ...store.db.settings,
+        lastBackupISO: todayISO,
+      },
+    };
+    downloadTextFile(
+      `backup_griya_medistra_${todayISO}.json`,
+      JSON.stringify(snapshot, null, 2),
+      'application/json'
+    );
+    store.markBackupDone();
+    store.showToast('Backup data (.JSON) berhasil diunduh.', 'success');
+  };
 
   return (
     <div className="min-h-screen bg-[#f4f6f8] text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -220,17 +256,74 @@ export default function App() {
 
       {/* Konten Utama */}
       <main className="no-print mx-auto max-w-7xl px-4 py-6 sm:px-6">
+        {showBackupReminder && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-100">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <div>
+                <div className="font-bold">
+                  {lastBackupISO
+                    ? `Pengingat Backup: sudah ${daysSinceBackup} hari belum backup data`
+                    : 'Pengingat Backup: data klinik belum pernah dibackup'}
+                </div>
+                <div className="mt-0.5 text-[11px] opacity-85">
+                  {lastBackupISO
+                    ? `Backup terakhir ${formatISOToID(lastBackupISO)}. `
+                    : ''}
+                  Karena data tersimpan lokal di browser, simpan salinan JSON secara berkala agar aman.
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleQuickBackup}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 whitespace-nowrap"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Backup JSON Sekarang
+              </button>
+              <button
+                type="button"
+                onClick={() => setBackupBannerDismissed(true)}
+                aria-label="Tutup pengingat backup"
+                className="rounded-md p-1 text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/50"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {effectiveTab === 'dash' && (
           <DashboardTab
+            settings={store.db.settings}
             patients={store.db.pasien}
             queue={store.db.antrean}
+            records={store.db.rm}
             medicines={store.db.obat}
             transactions={store.db.transaksi}
             isAdmin={store.isAdmin}
+            calledQueueId={store.db.calledQueueId ?? null}
+            onCallQueue={(id) => store.callQueueItem(id)}
+            onOpenTV={() => setActiveTab('tv')}
+            onCompleteFollowUp={store.completeFollowUp}
             onAddQueue={store.addQueueItem}
             onExamineQueue={handleExamineFromQueue}
             onDeleteQueue={store.deleteQueueItem}
             onGoToPatients={() => setActiveTab('pasien')}
+            onNotify={store.showToast}
+          />
+        )}
+
+        {effectiveTab === 'tv' && (
+          <LayarAntreanTab
+            settings={store.db.settings}
+            queue={store.db.antrean}
+            calledQueueId={store.db.calledQueueId ?? null}
+            calledAt={store.db.calledAt || ''}
+            onCallQueue={store.callQueueItem}
+            onExamineQueue={handleExamineFromQueue}
           />
         )}
 
@@ -251,6 +344,9 @@ export default function App() {
 
         {effectiveTab === 'rm' && (
           <PemeriksaanTab
+            settings={store.db.settings}
+            staffUsers={store.db.users}
+            currentUser={store.currentUser}
             queue={store.db.antrean}
             patients={store.db.pasien}
             medicines={store.db.obat}
@@ -303,6 +399,7 @@ export default function App() {
             db={store.db}
             currentUser={store.currentUser}
             onSaveSettings={store.saveSettings}
+            onMarkBackupDone={store.markBackupDone}
             onRestoreDatabase={store.restoreDatabase}
             onResetSeed={store.resetToSeedData}
             onAddUser={store.addUser}

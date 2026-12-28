@@ -54,6 +54,21 @@ export function useClinicStore() {
     document.documentElement.classList.toggle('dark', isDark);
   }, [db.settings.tema]);
 
+  // Sinkronkan antar-tab browser (berguna untuk Layar Antrean TV di jendela/monitor terpisah)
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key !== DB_KEY || !e.newValue) return;
+      try {
+        const parsed = JSON.parse(e.newValue);
+        setDb(normalizeDatabase(parsed, createInitialSeedDatabase()));
+      } catch {
+        // abaikan JSON rusak
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
   // Simpan otomatis ke localStorage
   useEffect(() => {
     try {
@@ -130,6 +145,7 @@ export function useClinicStore() {
             typeof next.loginBg === 'string' && next.loginBg.trim()
               ? next.loginBg.trim()
               : prev.settings.loginBg || DEFAULT_LOGIN_BG,
+          lastBackupISO: prev.settings.lastBackupISO,
         },
       }));
       showToast('Pengaturan klinik disimpan.', 'success');
@@ -137,6 +153,17 @@ export function useClinicStore() {
     },
     [currentUser, showToast]
   );
+
+  const markBackupDone = useCallback(() => {
+    const today = getTodayISO();
+    setDb((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        lastBackupISO: today,
+      },
+    }));
+  }, []);
 
   const toggleTheme = useCallback(() => {
     setDb((prev) => ({
@@ -364,6 +391,8 @@ export function useClinicStore() {
               alamat: payload.alamat.trim(),
               alamatDetail: (payload.alamatDetail || '').trim(),
               desa: desaNormalized,
+              golDarah: (payload.golDarah || '').trim(),
+              alergi: (payload.alergi || '').trim(),
             };
             return savedPatient;
           });
@@ -380,6 +409,8 @@ export function useClinicStore() {
             alamat: payload.alamat.trim(),
             alamatDetail: (payload.alamatDetail || '').trim(),
             desa: desaNormalized,
+            golDarah: (payload.golDarah || '').trim(),
+            alergi: (payload.alergi || '').trim(),
           };
           nextPasien = [savedPatient, ...prev.pasien];
         }
@@ -505,10 +536,26 @@ export function useClinicStore() {
       setDb((prev) => ({
         ...prev,
         antrean: prev.antrean.filter((a) => a.id !== id),
+        calledQueueId: prev.calledQueueId === id ? null : prev.calledQueueId,
       }));
       showToast('Antrean dihapus.', 'info');
     },
     [showToast]
+  );
+
+  const callQueueItem = useCallback(
+    (id: number | null) => {
+      const target = id != null ? db.antrean.find((a) => a.id === id) : null;
+      setDb((prev) => ({
+        ...prev,
+        calledQueueId: target ? target.id : null,
+        calledAt: target ? new Date().toISOString() : '',
+      }));
+      if (target) {
+        showToast(`Memanggil antrean ${target.noAntrean} — ${target.nama}.`, 'info');
+      }
+    },
+    [db.antrean, showToast]
   );
 
   // --- ICD-10 ---
@@ -660,6 +707,8 @@ export function useClinicStore() {
       labRingkas: string;
       biayaJasa: number;
       resepItems: PrescriptionItem[];
+      followUpDateISO?: string;
+      followUpNote?: string;
     }): boolean => {
       const ant = db.antrean.find((x) => x.id === payload.queueId);
       if (!ant) {
@@ -725,6 +774,9 @@ export function useClinicStore() {
           biayaJasa,
           resepItems: cleanItems,
           resepText,
+          followUpDateISO: (payload.followUpDateISO || '').trim(),
+          followUpNote: (payload.followUpNote || '').trim(),
+          followUpDone: false,
         };
 
         const nota = generateNextNota(prev.transaksi);
@@ -757,6 +809,7 @@ export function useClinicStore() {
           rm: [newRM, ...prev.rm],
           transaksi: [newTrx, ...prev.transaksi],
           antrean: nextAntrean,
+          calledQueueId: prev.calledQueueId === ant.id ? null : prev.calledQueueId,
         };
       });
 
@@ -784,6 +837,9 @@ export function useClinicStore() {
       biayaJasa: number;
       resepItems: PrescriptionItem[];
       resepText: string;
+      followUpDateISO?: string;
+      followUpNote?: string;
+      followUpDone?: boolean;
     }): boolean => {
       if (!canEditRM) {
         showToast('Hanya Dokter dan Admin yang dapat mengedit rekam medis.', 'error');
@@ -858,6 +914,16 @@ export function useClinicStore() {
                 biayaJasa,
                 resepItems: cleanItems,
                 resepText,
+                followUpDateISO:
+                  payload.followUpDateISO != null
+                    ? payload.followUpDateISO.trim()
+                    : r.followUpDateISO || '',
+                followUpNote:
+                  payload.followUpNote != null
+                    ? payload.followUpNote.trim()
+                    : r.followUpNote || '',
+                followUpDone:
+                  payload.followUpDone != null ? payload.followUpDone : Boolean(r.followUpDone),
               }
             : r
         );
@@ -941,6 +1007,39 @@ export function useClinicStore() {
     [showToast]
   );
 
+  const completeFollowUp = useCallback(
+    (recordId: number) => {
+      setDb((prev) => ({
+        ...prev,
+        rm: prev.rm.map((r) =>
+          r.id === recordId ? { ...r, followUpDone: true } : r
+        ),
+      }));
+      showToast('Jadwal kontrol ditandai selesai.', 'success');
+    },
+    [showToast]
+  );
+
+  const scheduleFollowUp = useCallback(
+    (recordId: number, followUpDateISO: string, followUpNote: string) => {
+      setDb((prev) => ({
+        ...prev,
+        rm: prev.rm.map((r) =>
+          r.id === recordId
+            ? {
+                ...r,
+                followUpDateISO: followUpDateISO.trim(),
+                followUpNote: followUpNote.trim(),
+                followUpDone: false,
+              }
+            : r
+        ),
+      }));
+      showToast('Jadwal kontrol pasien diperbarui.', 'success');
+    },
+    [showToast]
+  );
+
   return {
     db,
     currentUser,
@@ -953,6 +1052,7 @@ export function useClinicStore() {
     login,
     logout,
     saveSettings,
+    markBackupDone,
     toggleTheme,
     restoreDatabase,
     resetToSeedData,
@@ -964,12 +1064,15 @@ export function useClinicStore() {
     deletePatient,
     addQueueItem,
     deleteQueueItem,
+    callQueueItem,
     saveICD10,
     saveMedicine,
     addMedicineStock,
     deleteMedicine,
     saveExamination,
     updateMedicalRecord,
+    completeFollowUp,
+    scheduleFollowUp,
     payTransaction,
     updateTransactionDate,
   };

@@ -15,9 +15,11 @@ import {
 } from 'lucide-react';
 import {
   ClinicSettings,
+  HealthyCertificateData,
   MedicalRecord,
   Patient,
   PrintPayload,
+  ReferralLetterData,
   SickLeaveLetterData,
   StaffUser,
 } from '../types';
@@ -37,6 +39,12 @@ import {
   getDefaultNomorSuratSakit,
   numberToTerbilang,
 } from '../utils/suratSakitPdf';
+import {
+  exportSuratRujukanPdf,
+  exportSuratSehatPdf,
+  getDefaultNomorSuratRujukan,
+  getDefaultNomorSuratSehat,
+} from '../utils/suratKlinikPdf';
 import { ClinicLogo } from './ClinicLogo';
 import { ConfirmModal, Modal } from './Modal';
 
@@ -95,6 +103,8 @@ export function PasienTab({
   const [alamatDetail, setAlamatDetail] = useState('');
   const [alamat, setAlamat] = useState('');
   const [desaManual, setDesaManual] = useState('');
+  const [golDarah, setGolDarah] = useState('');
+  const [alergi, setAlergi] = useState('');
   const [manualMode, setManualMode] = useState(false);
 
   // Region dropdowns
@@ -187,6 +197,149 @@ export function PasienTab({
       onNotify(`Surat keterangan sakit berhasil diekspor: ${fileName}`, 'success');
     } catch {
       onNotify('Gagal membuat file PDF surat keterangan sakit.', 'error');
+    }
+  };
+
+  // Modal Pilihan Jenis Surat
+  const [letterMenuTarget, setLetterMenuTarget] = useState<Patient | null>(null);
+
+  // Modal Surat Keterangan Sehat
+  const [healthyTarget, setHealthyTarget] = useState<Patient | null>(null);
+  const [shNomor, setShNomor] = useState('');
+  const [shTanggalISO, setShTanggalISO] = useState(getTodayISO());
+  const [shKeperluan, setShKeperluan] = useState('');
+  const [shTensi, setShTensi] = useState('');
+  const [shTB, setShTB] = useState('');
+  const [shBB, setShBB] = useState('');
+  const [shNadi, setShNadi] = useState('');
+  const [shButaWarna, setShButaWarna] = useState<'Tidak' | 'Parsial' | 'Total'>('Tidak');
+  const [shKesimpulan, setShKesimpulan] = useState<'SEHAT' | 'SEHAT DENGAN CATATAN'>('SEHAT');
+  const [shCatatan, setShCatatan] = useState('');
+  const [shDokter, setShDokter] = useState('');
+  const [shSip, setShSip] = useState('');
+
+  const openSuratSehatModal = (p: Patient) => {
+    const today = getTodayISO();
+    const latestRM = records.find((r) => r.noRM === p.noRM);
+    const defaultDoctor =
+      currentUser.role === 'Dokter'
+        ? currentUser.nama
+        : doctorUsers[0]?.nama || 'dr. Pemeriksa';
+    setHealthyTarget(p);
+    setShTanggalISO(today);
+    setShNomor(getDefaultNomorSuratSehat(p, today, settings.nama));
+    setShKeperluan('');
+    setShTensi(latestRM?.tensi || '120/80 mmHg');
+    setShTB(latestRM?.tb || '');
+    setShBB(latestRM?.bb || '');
+    setShNadi('80');
+    setShButaWarna('Tidak');
+    setShKesimpulan('SEHAT');
+    setShCatatan('');
+    setShDokter(defaultDoctor);
+    setShSip('');
+  };
+
+  const buildHealthyData = (): HealthyCertificateData | null => {
+    if (!healthyTarget) return null;
+    return {
+      nomorSurat:
+        shNomor.trim() || getDefaultNomorSuratSehat(healthyTarget, shTanggalISO, settings.nama),
+      tanggalSuratISO: shTanggalISO,
+      keperluan: shKeperluan,
+      tensi: shTensi,
+      tb: shTB,
+      bb: shBB,
+      nadi: shNadi,
+      butaWarna: shButaWarna,
+      kesimpulan: shKesimpulan,
+      catatan: shCatatan,
+      namaDokter: shDokter.trim() || 'dr. Pemeriksa',
+      noSipDokter: shSip.trim(),
+      patient: healthyTarget,
+    };
+  };
+
+  const handleExportHealthyPdf = () => {
+    const data = buildHealthyData();
+    if (!data) return;
+    try {
+      const fileName = exportSuratSehatPdf(settings, data);
+      onNotify(`Surat keterangan sehat berhasil diekspor: ${fileName}`, 'success');
+    } catch {
+      onNotify('Gagal membuat file PDF surat keterangan sehat.', 'error');
+    }
+  };
+
+  // Modal Surat Rujukan Medis
+  const [referralTarget, setReferralTarget] = useState<Patient | null>(null);
+  const [rjNomor, setRjNomor] = useState('');
+  const [rjTanggalISO, setRjTanggalISO] = useState(getTodayISO());
+  const [rjFaskes, setRjFaskes] = useState('');
+  const [rjPoli, setRjPoli] = useState('');
+  const [rjAlasan, setRjAlasan] = useState('');
+  const [rjKeluhan, setRjKeluhan] = useState('');
+  const [rjTensi, setRjTensi] = useState('');
+  const [rjTB, setRjTB] = useState('');
+  const [rjBB, setRjBB] = useState('');
+  const [rjDiagnosa, setRjDiagnosa] = useState('');
+  const [rjTerapi, setRjTerapi] = useState('');
+  const [rjDokter, setRjDokter] = useState('');
+  const [rjSip, setRjSip] = useState('');
+
+  const openSuratRujukanModal = (p: Patient) => {
+    const today = getTodayISO();
+    const latestRM = records.find((r) => r.noRM === p.noRM);
+    const defaultDoctor =
+      currentUser.role === 'Dokter'
+        ? currentUser.nama
+        : doctorUsers[0]?.nama || 'dr. Pemeriksa';
+    setReferralTarget(p);
+    setRjTanggalISO(today);
+    setRjNomor(getDefaultNomorSuratRujukan(p, today, settings.nama));
+    setRjFaskes('');
+    setRjPoli('');
+    setRjAlasan('Pemeriksaan lanjutan dan penanganan spesialistik');
+    setRjKeluhan(latestRM?.s?.replace(/\n/g, ' ') || '');
+    setRjTensi(latestRM?.tensi || '');
+    setRjTB(latestRM?.tb || '');
+    setRjBB(latestRM?.bb || '');
+    setRjDiagnosa(latestRM?.a || '');
+    setRjTerapi(latestRM?.resepText || latestRM?.p || '');
+    setRjDokter(defaultDoctor);
+    setRjSip('');
+  };
+
+  const buildReferralData = (): ReferralLetterData | null => {
+    if (!referralTarget) return null;
+    return {
+      nomorSurat:
+        rjNomor.trim() ||
+        getDefaultNomorSuratRujukan(referralTarget, rjTanggalISO, settings.nama),
+      tanggalSuratISO: rjTanggalISO,
+      tujuanFaskes: rjFaskes,
+      poliTujuan: rjPoli,
+      alasanRujukan: rjAlasan,
+      keluhanUtama: rjKeluhan,
+      tensi: rjTensi,
+      tb: rjTB,
+      bb: rjBB,
+      diagnosaSementara: rjDiagnosa,
+      terapiSementara: rjTerapi,
+      namaDokter: rjDokter.trim() || 'dr. Pemeriksa',
+      noSipDokter: rjSip.trim(),
+      patient: referralTarget,
+    };
+  };
+
+  const handleExportReferralPdf = () => {
+    const data = buildReferralData();
+    if (!data) return;
+    try {
+      const fileName = exportSuratRujukanPdf(settings, data);
+      onNotify(`Surat rujukan berhasil diekspor: ${fileName}`, 'success');
+    } catch {
+      onNotify('Gagal membuat file PDF surat rujukan.', 'error');
     }
   };
 
@@ -338,6 +491,8 @@ export function PasienTab({
     setAlamatDetail('');
     setAlamat('');
     setDesaManual('');
+    setGolDarah('');
+    setAlergi('');
     setProvId('');
     setKabId('');
     setKecId('');
@@ -368,6 +523,8 @@ export function PasienTab({
         alamat: combinedAlamat,
         alamatDetail: detailClean,
         desa: desaManual.trim() || extractDesaName({ desa: '', alamat: combinedAlamat }),
+        golDarah,
+        alergi,
       },
       alsoQueue
     );
@@ -388,6 +545,8 @@ export function PasienTab({
     setAlamatDetail(p.alamatDetail || '');
     setAlamat(p.alamat || '');
     setDesaManual(extractDesaName(p));
+    setGolDarah(p.golDarah || '');
+    setAlergi(p.alergi || '');
     setProvId('');
     setKabId('');
     setKecId('');
@@ -565,6 +724,41 @@ export function PasienTab({
                   ? 'bg-white dark:bg-slate-950'
                   : 'bg-slate-50 dark:bg-slate-800/60'
               }`}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="pGolDarah" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Golongan Darah
+            </label>
+            <select
+              id="pGolDarah"
+              value={golDarah}
+              onChange={(e) => setGolDarah(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+            >
+              <option value="">-- Belum diketahui --</option>
+              {['A', 'B', 'AB', 'O', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(
+                (g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                )
+              )}
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <label htmlFor="pAlergi" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Riwayat Alergi (Obat / Makanan)
+            </label>
+            <input
+              id="pAlergi"
+              type="text"
+              value={alergi}
+              onChange={(e) => setAlergi(e.target.value)}
+              placeholder="Contoh: Amoxicillin, Aspirin, Seafood (kosongkan bila tidak ada)"
+              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-400/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
           </div>
         </div>
@@ -821,7 +1015,21 @@ export function PasienTab({
                       {p.nik || '-'}
                     </td>
                     <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
-                      {p.nama}
+                      <div>{p.nama}</div>
+                      {(p.golDarah || p.alergi) && (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] font-normal">
+                          {p.golDarah && (
+                            <span className="font-semibold text-slate-600 dark:text-slate-400">
+                              Gol. {p.golDarah}
+                            </span>
+                          )}
+                          {p.alergi && (
+                            <span className="font-semibold text-red-600 dark:text-red-400">
+                              Alergi: {p.alergi}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       {p.jk} / {p.umur || '-'}
@@ -852,12 +1060,12 @@ export function PasienTab({
                         </button>
                         <button
                           type="button"
-                          onClick={() => openSuratSakitModal(p)}
-                          title="Buat surat keterangan sakit pasien (ekspor PDF / cetak)"
+                          onClick={() => setLetterMenuTarget(p)}
+                          title="Buat Surat Sakit, Surat Sehat, atau Surat Rujukan (PDF / Cetak)"
                           className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-[#0f4c35] hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950 whitespace-nowrap shrink-0"
                         >
                           <ClipboardPlus className="h-3.5 w-3.5" />
-                          Surat Sakit
+                          Surat
                         </button>
                         <button
                           type="button"
@@ -1377,6 +1585,508 @@ export function PasienTab({
                 </div>
               </div>
             </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal Pilihan Jenis Surat */}
+      <Modal
+        open={Boolean(letterMenuTarget)}
+        onClose={() => setLetterMenuTarget(null)}
+        title={`Buat Surat Medis — ${letterMenuTarget?.nama || ''}`}
+        maxWidth="max-w-md"
+        footer={
+          <button
+            type="button"
+            onClick={() => setLetterMenuTarget(null)}
+            className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            Tutup
+          </button>
+        }
+      >
+        {letterMenuTarget && (
+          <div className="space-y-2.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Pilih jenis surat keterangan medis untuk pasien{' '}
+              <strong className="text-slate-800 dark:text-slate-100">
+                {letterMenuTarget.nama}
+              </strong>{' '}
+              ({letterMenuTarget.noRM}).
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                const p = letterMenuTarget;
+                setLetterMenuTarget(null);
+                openSuratSakitModal(p);
+              }}
+              className="flex w-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-[#1b6b4a] hover:bg-emerald-50/50 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-emerald-500 dark:hover:bg-emerald-950/30"
+            >
+              <ClipboardPlus className="mt-0.5 h-5 w-5 shrink-0 text-[#1b6b4a] dark:text-emerald-400" />
+              <div>
+                <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Surat Keterangan Sakit
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Jumlah hari istirahat, rentang tanggal, tanda tangan dokter (PDF / Cetak).
+                </div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const p = letterMenuTarget;
+                setLetterMenuTarget(null);
+                openSuratSehatModal(p);
+              }}
+              className="flex w-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-[#1b6b4a] hover:bg-emerald-50/50 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-emerald-500 dark:hover:bg-emerald-950/30"
+            >
+              <FileText className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <div>
+                <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Surat Keterangan Sehat
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Tanda vital, tes buta warna, keperluan kerja/sekolah/SIM (PDF / Cetak).
+                </div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const p = letterMenuTarget;
+                setLetterMenuTarget(null);
+                openSuratRujukanModal(p);
+              }}
+              className="flex w-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-sky-600 hover:bg-sky-50/50 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-sky-500 dark:hover:bg-sky-950/30"
+            >
+              <Stethoscope className="mt-0.5 h-5 w-5 shrink-0 text-sky-600 dark:text-sky-400" />
+              <div>
+                <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Surat Rujukan Medis
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Rujukan ke RS/poli tujuan lengkap dengan diagnosa, terapi, &amp; alergi (PDF / Cetak).
+                </div>
+              </div>
+            </button>
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal Surat Keterangan Sehat */}
+      <Modal
+        open={Boolean(healthyTarget)}
+        onClose={() => setHealthyTarget(null)}
+        title={`Surat Keterangan Sehat — ${healthyTarget?.nama || ''}`}
+        maxWidth="max-w-3xl"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setHealthyTarget(null)}
+              className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Tutup
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const data = buildHealthyData();
+                if (!data) return;
+                setHealthyTarget(null);
+                onPrint({ kind: 'sehat', data });
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Cetak
+            </button>
+            <button
+              type="button"
+              onClick={handleExportHealthyPdf}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b6b4a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0f4c35]"
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              Ekspor PDF
+            </button>
+          </>
+        }
+      >
+        {healthyTarget && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/80 p-3.5 sm:grid-cols-2 lg:grid-cols-3 dark:border-slate-800 dark:bg-slate-950/50">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Nomor Surat
+                </label>
+                <input
+                  type="text"
+                  value={shNomor}
+                  onChange={(e) => setShNomor(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Tanggal Surat
+                </label>
+                <input
+                  type="date"
+                  value={shTanggalISO}
+                  onChange={(e) => {
+                    const nextISO = e.target.value;
+                    setShTanggalISO(nextISO);
+                    if (nextISO) {
+                      setShNomor(getDefaultNomorSuratSehat(healthyTarget, nextISO, settings.nama));
+                    }
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Keperluan
+                </label>
+                <input
+                  type="text"
+                  value={shKeperluan}
+                  onChange={(e) => setShKeperluan(e.target.value)}
+                  placeholder="Melamar kerja / Sekolah / SIM"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Tekanan Darah
+                </label>
+                <input
+                  type="text"
+                  value={shTensi}
+                  onChange={(e) => setShTensi(e.target.value)}
+                  placeholder="120/80 mmHg"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Tinggi / Berat Badan
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={shTB}
+                    onChange={(e) => setShTB(e.target.value)}
+                    placeholder="TB (cm)"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                  <input
+                    type="text"
+                    value={shBB}
+                    onChange={(e) => setShBB(e.target.value)}
+                    placeholder="BB (kg)"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Nadi (x/menit)
+                </label>
+                <input
+                  type="text"
+                  value={shNadi}
+                  onChange={(e) => setShNadi(e.target.value)}
+                  placeholder="80"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Tes Buta Warna
+                </label>
+                <select
+                  value={shButaWarna}
+                  onChange={(e) =>
+                    setShButaWarna(e.target.value as 'Tidak' | 'Parsial' | 'Total')
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  <option value="Tidak">Tidak Buta Warna</option>
+                  <option value="Parsial">Buta Warna Parsial</option>
+                  <option value="Total">Buta Warna Total</option>
+                </select>
+              </div>
+              <div className="sm:col-span-1 lg:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Kesimpulan
+                </label>
+                <select
+                  value={shKesimpulan}
+                  onChange={(e) =>
+                    setShKesimpulan(
+                      e.target.value as 'SEHAT' | 'SEHAT DENGAN CATATAN'
+                    )
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  <option value="SEHAT">SEHAT</option>
+                  <option value="SEHAT DENGAN CATATAN">SEHAT DENGAN CATATAN</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Nama Dokter
+                </label>
+                <input
+                  type="text"
+                  list="shDokterList"
+                  value={shDokter}
+                  onChange={(e) => setShDokter(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+                <datalist id="shDokterList">
+                  {doctorUsers.map((u) => (
+                    <option key={u.id} value={u.nama} />
+                  ))}
+                </datalist>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  No. SIP / STR (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={shSip}
+                  onChange={(e) => setShSip(e.target.value)}
+                  placeholder="SIP. 440/123/2025"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Catatan (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={shCatatan}
+                  onChange={(e) => setShCatatan(e.target.value)}
+                  placeholder="Keterangan tambahan..."
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-white p-4 text-xs leading-relaxed text-slate-900 shadow-sm">
+              <div className="flex items-center justify-between border-b-2 border-[#1b6b4a] pb-2">
+                <div>
+                  <div className="font-display text-sm font-bold text-[#1b6b4a]">
+                    {settings.nama}
+                  </div>
+                  <div className="text-[11px] text-slate-500">{settings.info}</div>
+                </div>
+                <div className="text-right font-mono text-[11px] text-slate-500">
+                  {shNomor}
+                </div>
+              </div>
+              <div className="mt-2.5 text-center font-display text-sm font-bold">
+                SURAT KETERANGAN SEHAT
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-1 rounded bg-slate-50 p-2.5 text-[11px]">
+                <div>Nama: <strong>{healthyTarget.nama}</strong></div>
+                <div>Gol. Darah: <strong>{healthyTarget.golDarah || '-'}</strong></div>
+                <div>TD / Nadi: <strong>{shTensi || '-'} / {shNadi || '-'} x/mnt</strong></div>
+                <div>TB / BB: <strong>{shTB || '-'} cm / {shBB || '-'} kg</strong></div>
+                <div>Buta Warna: <strong>{shButaWarna}</strong></div>
+                <div>Kesimpulan: <strong className="text-[#1b6b4a]">{shKesimpulan}</strong></div>
+              </div>
+              <div className="mt-2 text-[11px] text-slate-600">
+                Keperluan: <strong>{shKeperluan || 'Umum'}</strong> · Dokter:{' '}
+                <strong>{shDokter || 'dr. Pemeriksa'}</strong>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal Surat Rujukan Medis */}
+      <Modal
+        open={Boolean(referralTarget)}
+        onClose={() => setReferralTarget(null)}
+        title={`Surat Rujukan Medis — ${referralTarget?.nama || ''}`}
+        maxWidth="max-w-3xl"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setReferralTarget(null)}
+              className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Tutup
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const data = buildReferralData();
+                if (!data) return;
+                setReferralTarget(null);
+                onPrint({ kind: 'rujukan', data });
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Cetak
+            </button>
+            <button
+              type="button"
+              onClick={handleExportReferralPdf}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b6b4a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0f4c35]"
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              Ekspor PDF
+            </button>
+          </>
+        }
+      >
+        {referralTarget && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/80 p-3.5 sm:grid-cols-2 lg:grid-cols-3 dark:border-slate-800 dark:bg-slate-950/50">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Nomor Surat
+                </label>
+                <input
+                  type="text"
+                  value={rjNomor}
+                  onChange={(e) => setRjNomor(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Tanggal Rujukan
+                </label>
+                <input
+                  type="date"
+                  value={rjTanggalISO}
+                  onChange={(e) => {
+                    const nextISO = e.target.value;
+                    setRjTanggalISO(nextISO);
+                    if (nextISO) {
+                      setRjNomor(
+                        getDefaultNomorSuratRujukan(referralTarget, nextISO, settings.nama)
+                      );
+                    }
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Poli Tujuan
+                </label>
+                <input
+                  type="text"
+                  value={rjPoli}
+                  onChange={(e) => setRjPoli(e.target.value)}
+                  placeholder="Penyakit Dalam / Anak / IGD"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Rumah Sakit / Fasilitas Kesehatan Tujuan
+                </label>
+                <input
+                  type="text"
+                  value={rjFaskes}
+                  onChange={(e) => setRjFaskes(e.target.value)}
+                  placeholder="Contoh: RSUD dr. Goeteng Taroenadibrata"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Diagnosa Sementara
+                </label>
+                <input
+                  type="text"
+                  value={rjDiagnosa}
+                  onChange={(e) => setRjDiagnosa(e.target.value)}
+                  placeholder="Diagnosa kerja / kode ICD-10"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Keluhan Utama &amp; Ringkasan Pemeriksaan
+                </label>
+                <textarea
+                  rows={2}
+                  value={rjKeluhan}
+                  onChange={(e) => setRjKeluhan(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Terapi / Obat yang Sudah Diberikan
+                </label>
+                <input
+                  type="text"
+                  value={rjTerapi}
+                  onChange={(e) => setRjTerapi(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Alasan Rujukan
+                </label>
+                <input
+                  type="text"
+                  value={rjAlasan}
+                  onChange={(e) => setRjAlasan(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Nama Dokter Perujuk
+                </label>
+                <input
+                  type="text"
+                  list="rjDokterList"
+                  value={rjDokter}
+                  onChange={(e) => setRjDokter(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+                <datalist id="rjDokterList">
+                  {doctorUsers.map((u) => (
+                    <option key={u.id} value={u.nama} />
+                  ))}
+                </datalist>
+              </div>
+              <div className="sm:col-span-1 lg:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  No. SIP / STR (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={rjSip}
+                  onChange={(e) => setRjSip(e.target.value)}
+                  placeholder="SIP. 440/123/2025"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+            </div>
+
+            {referralTarget.alergi && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                Peringatan Alergi Tercatat (otomatis dicantumkan pada surat): {referralTarget.alergi}
+              </div>
+            )}
           </div>
         )}
       </Modal>
