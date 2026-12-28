@@ -1,5 +1,5 @@
 import { FormEvent, useMemo, useState } from 'react';
-import { Lock, Plus, Stethoscope, Trash2 } from 'lucide-react';
+import { Lock, Plus, Search, Stethoscope, Trash2, X } from 'lucide-react';
 import { Medicine, Patient, QueueItem, Transaction } from '../types';
 import { formatISOToID, formatRupiah, getTodayISO } from '../utils';
 import { ConfirmModal } from './Modal';
@@ -29,12 +29,60 @@ export function DashboardTab({
 }: DashboardTabProps) {
   const today = getTodayISO();
   const [queueDate, setQueueDate] = useState(today);
+  const [patientSearch, setPatientSearch] = useState('');
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [keluhan, setKeluhan] = useState('');
   const [viewDate, setViewDate] = useState(today);
   const [deleteTarget, setDeleteTarget] = useState<QueueItem | null>(null);
 
-  const activePatientId = selectedPatientId || (patients[0] ? String(patients[0].id) : '');
+  const isPatientQueuedOnDate = useMemo(() => {
+    const dayQueue = queue.filter((a) => a.isoDate === queueDate);
+    const nikSet = new Set(dayQueue.map((a) => a.nik).filter(Boolean));
+    const idSet = new Set(dayQueue.map((a) => a.pasienId).filter(Boolean));
+    const rmSet = new Set(dayQueue.map((a) => a.noRM).filter(Boolean));
+    return (p: Patient) =>
+      (p.nik ? nikSet.has(p.nik) : false) || idSet.has(p.id) || rmSet.has(p.noRM);
+  }, [queue, queueDate]);
+
+  // Sembunyikan pasien yang sudah masuk antrean pada tanggal terpilih
+  const availablePatients = useMemo(
+    () => patients.filter((p) => !isPatientQueuedOnDate(p)),
+    [patients, isPatientQueuedOnDate]
+  );
+
+  const normalizedSearch = patientSearch.trim().toLowerCase();
+
+  const matchedAvailablePatients = useMemo(() => {
+    if (!normalizedSearch) return availablePatients;
+    return availablePatients.filter(
+      (p) =>
+        p.nama.toLowerCase().includes(normalizedSearch) ||
+        (p.nik || '').toLowerCase().includes(normalizedSearch) ||
+        (p.noRM || '').toLowerCase().includes(normalizedSearch)
+    );
+  }, [availablePatients, normalizedSearch]);
+
+  // Cek apakah pencarian cocok dengan pasien yang sudah diantrekan agar pesan informatif
+  const searchMatchesQueuedCount = useMemo(() => {
+    if (!normalizedSearch || matchedAvailablePatients.length > 0) return 0;
+    return patients.filter(
+      (p) =>
+        isPatientQueuedOnDate(p) &&
+        (p.nama.toLowerCase().includes(normalizedSearch) ||
+          (p.nik || '').toLowerCase().includes(normalizedSearch) ||
+          (p.noRM || '').toLowerCase().includes(normalizedSearch))
+    ).length;
+  }, [normalizedSearch, matchedAvailablePatients.length, patients, isPatientQueuedOnDate]);
+
+  const activePatientId = useMemo(() => {
+    if (
+      selectedPatientId &&
+      matchedAvailablePatients.some((p) => String(p.id) === selectedPatientId)
+    ) {
+      return selectedPatientId;
+    }
+    return matchedAvailablePatients[0] ? String(matchedAvailablePatients[0].id) : '';
+  }, [selectedPatientId, matchedAvailablePatients]);
 
   const todayQueueCount = useMemo(
     () => queue.filter((a) => a.isoDate === today).length,
@@ -66,9 +114,12 @@ export function DashboardTab({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (!activePatientId) return;
     const ok = onAddQueue(Number(activePatientId), queueDate, keluhan);
     if (ok) {
       setKeluhan('');
+      setPatientSearch('');
+      setSelectedPatientId('');
       setViewDate(queueDate);
     }
   };
@@ -170,29 +221,82 @@ export function DashboardTab({
               id="antreanTanggal"
               type="date"
               value={queueDate}
-              onChange={(e) => setQueueDate(e.target.value)}
+              onChange={(e) => {
+                setQueueDate(e.target.value);
+                setSelectedPatientId('');
+              }}
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1b6b4a] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
           </div>
 
-          <div className="md:col-span-4">
+          <div className="md:col-span-3">
             <label
-              htmlFor="antreanPasienSelect"
+              htmlFor="antreanCariPasien"
               className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
             >
-              Pilih Pasien
+              Cari Pasien (Nama / NIK)
+            </label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                id="antreanCariPasien"
+                type="text"
+                value={patientSearch}
+                onChange={(e) => {
+                  setPatientSearch(e.target.value);
+                  setSelectedPatientId('');
+                }}
+                placeholder="Ketik nama, NIK, No. RM..."
+                disabled={patients.length === 0}
+                className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-8 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1b6b4a] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/20 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+              {patientSearch && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPatientSearch('');
+                    setSelectedPatientId('');
+                  }}
+                  aria-label="Hapus pencarian pasien"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="md:col-span-3">
+            <label
+              htmlFor="antreanPasienSelect"
+              className="mb-1 flex items-center justify-between gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300"
+            >
+              <span>Pilih Pasien</span>
+              <span className="font-normal text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                {normalizedSearch
+                  ? `${matchedAvailablePatients.length} cocok`
+                  : `${availablePatients.length} tersedia`}
+              </span>
             </label>
             <select
               id="antreanPasienSelect"
               value={activePatientId}
               onChange={(e) => setSelectedPatientId(e.target.value)}
-              disabled={patients.length === 0}
+              disabled={matchedAvailablePatients.length === 0}
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1b6b4a] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/20 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             >
               {patients.length === 0 ? (
                 <option value="">Belum ada pasien terdaftar</option>
+              ) : availablePatients.length === 0 ? (
+                <option value="">Semua pasien sudah diantrekan</option>
+              ) : matchedAvailablePatients.length === 0 ? (
+                <option value="">
+                  {searchMatchesQueuedCount > 0
+                    ? 'Pasien sudah diantrekan pada tanggal ini'
+                    : 'Pasien tidak ditemukan'}
+                </option>
               ) : (
-                patients.map((p) => (
+                matchedAvailablePatients.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.noRM} - {p.nama} ({p.nik})
                   </option>
@@ -201,7 +305,7 @@ export function DashboardTab({
             </select>
           </div>
 
-          <div className="md:col-span-4">
+          <div className="md:col-span-2">
             <label
               htmlFor="antreanKeluhan"
               className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
@@ -213,7 +317,7 @@ export function DashboardTab({
               type="text"
               value={keluhan}
               onChange={(e) => setKeluhan(e.target.value)}
-              placeholder="Contoh: Demam, batuk, kontrol tensi"
+              placeholder="Demam, batuk..."
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1b6b4a] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
           </div>
@@ -221,7 +325,7 @@ export function DashboardTab({
           <div className="md:col-span-2">
             <button
               type="submit"
-              disabled={patients.length === 0}
+              disabled={!activePatientId}
               className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#1b6b4a] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0f4c35] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0 h-[38px]"
             >
               <Plus className="h-4 w-4" />
