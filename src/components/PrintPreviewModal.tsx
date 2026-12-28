@@ -1,6 +1,7 @@
 import { Printer } from 'lucide-react';
 import { ClinicSettings, PrintPayload } from '../types';
-import { formatRupiah } from '../utils';
+import { extractDesaName, formatRupiah } from '../utils';
+import { formatLongDateID } from '../utils/penagihanPdf';
 import { ClinicLogo } from './ClinicLogo';
 import { Modal } from './Modal';
 
@@ -22,6 +23,7 @@ export function PrintPreviewModal({
     resume: 'Resume Medis Pasien',
     struk: 'Struk Pembayaran',
     riwayat: 'Laporan Riwayat Penyakit Pasien',
+    penagihan: 'Surat Penagihan Pembayaran (BON)',
   };
 
   return (
@@ -106,6 +108,14 @@ function PrintDocument({
             <span>
               {p.jk || '-'} / {p.umur || '-'}
             </span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-slate-500">No. HP / WA</span>
+            <span className="font-mono text-xs">{p.hp || '-'}</span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-slate-500">Desa / Wilayah</span>
+            <span className="text-right text-xs">{extractDesaName(p)}</span>
           </div>
           <div className="flex justify-between gap-2">
             <span className="text-slate-500 shrink-0">Alamat</span>
@@ -223,6 +233,139 @@ function PrintDocument({
           <div>
             <strong>Resep Obat / Herbal:</strong>
             <div className="text-slate-700">{r.resepText || '-'}</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (payload.kind === 'penagihan') {
+    const d = payload.data;
+    const t = d.transaction;
+    const p = d.patient;
+    const subtotal = t.subtotal != null ? t.subtotal : t.total + (t.diskon || 0);
+    return (
+      <div className="space-y-4 text-xs leading-relaxed text-slate-900">
+        <div className="flex items-center gap-3 border-b-2 border-[#1b6b4a] pb-3">
+          <div className="h-11 w-11 shrink-0">
+            <ClinicLogo idSuffix="printPenagihan" />
+          </div>
+          <div>
+            <h3 className="font-display text-lg font-bold text-[#1b6b4a]">
+              {settings.nama}
+            </h3>
+            <p className="text-[11px] text-slate-600">{settings.info}</p>
+          </div>
+        </div>
+
+        <h4 className="text-center font-display text-sm font-bold tracking-wide">
+          SURAT PENAGIHAN PEMBAYARAN (BON)
+        </h4>
+
+        <div className="flex flex-wrap justify-between gap-2 text-[11px]">
+          <div className="space-y-0.5">
+            <div>
+              <span className="inline-block w-16 text-slate-500">Nomor</span>:{' '}
+              <span className="font-mono font-semibold">{d.nomorSurat}</span>
+            </div>
+            <div>
+              <span className="inline-block w-16 text-slate-500">Lampiran</span>: 1 (satu) lembar
+            </div>
+            <div>
+              <span className="inline-block w-16 text-slate-500">Perihal</span>:{' '}
+              <strong>Pemberitahuan &amp; Penagihan Pembayaran (BON)</strong>
+            </div>
+          </div>
+          <div className="text-right font-medium">{formatLongDateID(d.tanggalSuratISO)}</div>
+        </div>
+
+        <div className="space-y-0.5 text-[11px]">
+          <div>Kepada Yth.</div>
+          <div className="font-bold">Bpk./Ibu {p?.nama || t.nama}</div>
+          <div>No. Rekam Medis: {p?.noRM || t.pasienNoRM || '-'}</div>
+          {p?.alamat && (
+            <div>
+              Alamat: {p.alamat}
+              {p.desa ? ` (${extractDesaName(p)})` : ''}
+            </div>
+          )}
+          {(p?.hp || t.hp) && <div>No. HP / WhatsApp: {p?.hp || t.hp}</div>}
+          <div className="pt-0.5">Di tempat</div>
+        </div>
+
+        <p>
+          Dengan hormat, melalui surat ini kami dari <strong>{settings.nama}</strong>{' '}
+          menyampaikan pengingat terkait adanya tagihan biaya pelayanan kesehatan serta
+          obat/herbal dengan status <strong>BON (belum lunas)</strong> dengan rincian:
+        </p>
+
+        <table className="w-full border-collapse border border-slate-300 text-[11px]">
+          <thead>
+            <tr className="bg-[#1b6b4a] text-white">
+              <th className="border border-slate-300 px-2.5 py-2 text-left">No. Nota</th>
+              <th className="border border-slate-300 px-2.5 py-2 text-left">Tanggal</th>
+              <th className="border border-slate-300 px-2.5 py-2 text-left">Rincian</th>
+              <th className="border border-slate-300 px-2.5 py-2 text-right">Jumlah</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td className="border border-slate-300 px-2.5 py-2 font-mono font-semibold">
+                {t.nota}
+              </td>
+              <td className="border border-slate-300 px-2.5 py-2 whitespace-nowrap">{t.tgl}</td>
+              <td className="border border-slate-300 px-2.5 py-2">{t.rincian || '-'}</td>
+              <td className="border border-slate-300 px-2.5 py-2 text-right font-mono whitespace-nowrap">
+                {formatRupiah(subtotal)}
+              </td>
+            </tr>
+            {t.diskon > 0 && (
+              <tr>
+                <td colSpan={3} className="border border-slate-300 px-2.5 py-1.5 text-right">
+                  Diskon / Potongan
+                </td>
+                <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono text-amber-700 whitespace-nowrap">
+                  - {formatRupiah(t.diskon)}
+                </td>
+              </tr>
+            )}
+            <tr className="bg-red-50 font-bold text-red-700">
+              <td colSpan={3} className="border border-slate-300 px-2.5 py-2 text-right">
+                TOTAL TAGIHAN BON
+              </td>
+              <td className="border border-slate-300 px-2.5 py-2 text-right font-mono whitespace-nowrap">
+                {formatRupiah(t.total)}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-[11px]">
+          <strong>Batas Waktu Pembayaran:</strong> {formatLongDateID(d.jatuhTempoISO)} ·{' '}
+          <span className="font-semibold text-red-700">Status: BON (Belum Lunas)</span>
+        </div>
+
+        {d.catatanPembayaran.trim() && (
+          <p className="text-[11px] text-slate-700">{d.catatanPembayaran.trim()}</p>
+        )}
+
+        <p>
+          Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih. Semoga senantiasa
+          diberikan kesehatan.
+        </p>
+
+        <div className="flex justify-end pt-3">
+          <div className="w-52 text-left text-[11px]">
+            <div>{formatLongDateID(d.tanggalSuratISO)}</div>
+            <div>Hormat kami,</div>
+            <div className="font-bold">{settings.nama}</div>
+            <div className="h-12" />
+            <div className="border-t border-slate-300 pt-1 font-bold">
+              {d.penandaTangan || 'Petugas Kasir / Admin'}
+            </div>
+            {d.jabatanPenandaTangan && (
+              <div className="text-slate-600">{d.jabatanPenandaTangan}</div>
+            )}
           </div>
         </div>
       </div>

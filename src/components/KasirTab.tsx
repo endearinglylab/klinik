@@ -1,18 +1,38 @@
 import { useMemo, useState } from 'react';
-import { Calendar, Copy, ExternalLink, MessageCircle, Printer, Wallet } from 'lucide-react';
+import {
+  Calendar,
+  Copy,
+  ExternalLink,
+  FileDown,
+  FileText,
+  IdCard,
+  MessageCircle,
+  Printer,
+  Wallet,
+} from 'lucide-react';
 import {
   ClinicSettings,
+  Patient,
   PaymentMethod,
+  PenagihanLetterData,
   PrintPayload,
   Transaction,
   TransactionStatus,
 } from '../types';
-import { formatRupiah, getTodayISO, waFormat } from '../utils';
+import { extractDesaName, formatRupiah, getOffsetISO, getTodayISO, waFormat } from '../utils';
+import {
+  DEFAULT_PAYMENT_NOTE,
+  exportPenagihanPdf,
+  formatLongDateID,
+  getDefaultNomorSurat,
+} from '../utils/penagihanPdf';
+import { ClinicLogo } from './ClinicLogo';
 import { Modal } from './Modal';
 
 interface KasirTabProps {
   settings: ClinicSettings;
   transactions: Transaction[];
+  patients: Patient[];
   onPayTransaction: (id: number, diskon: number, metode: PaymentMethod) => void;
   onUpdateTransactionDate: (id: number, newISO: string) => boolean;
   onPrint: (payload: PrintPayload) => void;
@@ -29,6 +49,7 @@ const STATUS_FILTERS: Array<'Semua' | TransactionStatus> = [
 export function KasirTab({
   settings,
   transactions,
+  patients,
   onPayTransaction,
   onUpdateTransactionDate,
   onPrint,
@@ -48,6 +69,68 @@ export function KasirTab({
 
   // WhatsApp Share Modal (aman iFrame, tidak memakai window.open)
   const [waTarget, setWaTarget] = useState<Transaction | null>(null);
+
+  // Modal Kartu Identitas Pasien
+  const [patientTarget, setPatientTarget] = useState<Transaction | null>(null);
+
+  // Modal Surat Penagihan BON (Ekspor PDF)
+  const [billTarget, setBillTarget] = useState<Transaction | null>(null);
+  const [nomorSurat, setNomorSurat] = useState('');
+  const [tanggalSuratISO, setTanggalSuratISO] = useState(getTodayISO());
+  const [jatuhTempoISO, setJatuhTempoISO] = useState(getOffsetISO(7));
+  const [penandaTangan, setPenandaTangan] = useState('Bagian Administrasi & Kasir');
+  const [jabatanPenandaTangan, setJabatanPenandaTangan] = useState('Keuangan Klinik');
+  const [catatanPembayaran, setCatatanPembayaran] = useState(DEFAULT_PAYMENT_NOTE);
+
+  const findPatientForTransaction = (t: Transaction | null): Patient | null => {
+    if (!t) return null;
+    if (t.pasienNoRM) {
+      const byNoRM = patients.find((p) => p.noRM === t.pasienNoRM);
+      if (byNoRM) return byNoRM;
+    }
+    const targetName = (t.nama || '').trim().toLowerCase();
+    if (!targetName) return null;
+    return patients.find((p) => p.nama.trim().toLowerCase() === targetName) || null;
+  };
+
+  const selectedPatient = findPatientForTransaction(patientTarget);
+  const billPatient = findPatientForTransaction(billTarget);
+
+  const openPenagihanModal = (t: Transaction) => {
+    const today = getTodayISO();
+    setBillTarget(t);
+    setTanggalSuratISO(today);
+    setJatuhTempoISO(getOffsetISO(7));
+    setNomorSurat(getDefaultNomorSurat(t, today, settings.nama));
+    setPenandaTangan('Bagian Administrasi & Kasir');
+    setJabatanPenandaTangan('Keuangan Klinik');
+    setCatatanPembayaran(DEFAULT_PAYMENT_NOTE);
+  };
+
+  const buildLetterData = (): PenagihanLetterData | null => {
+    if (!billTarget) return null;
+    return {
+      nomorSurat: nomorSurat.trim() || getDefaultNomorSurat(billTarget, tanggalSuratISO, settings.nama),
+      tanggalSuratISO,
+      jatuhTempoISO,
+      penandaTangan: penandaTangan.trim() || 'Bagian Administrasi & Kasir',
+      jabatanPenandaTangan: jabatanPenandaTangan.trim(),
+      catatanPembayaran,
+      transaction: billTarget,
+      patient: billPatient,
+    };
+  };
+
+  const handleExportPdf = () => {
+    const data = buildLetterData();
+    if (!data) return;
+    try {
+      const fileName = exportPenagihanPdf(settings, data);
+      onNotify(`Surat penagihan berhasil diekspor: ${fileName}`, 'success');
+    } catch {
+      onNotify('Gagal membuat file PDF surat penagihan.', 'error');
+    }
+  };
 
   const filtered = useMemo(() => {
     if (statusFilter === 'Semua') return transactions;
@@ -132,7 +215,7 @@ export function KasirTab({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[980px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
                 <th className="px-5 py-3">No. Nota</th>
@@ -202,6 +285,26 @@ export function KasirTab({
                               Bayar
                             </button>
                           )}
+                          {t.status === 'BON' && (
+                            <button
+                              type="button"
+                              onClick={() => openPenagihanModal(t)}
+                              title="Buat & ekspor PDF surat penagihan BON"
+                              className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950 whitespace-nowrap shrink-0"
+                            >
+                              <FileText className="h-3.5 w-3.5" />
+                              Surat
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setPatientTarget(t)}
+                            title="Lihat data lengkap / kartu identitas pasien"
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                          >
+                            <IdCard className="h-3.5 w-3.5" />
+                            Pasien
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -429,6 +532,384 @@ export function KasirTab({
               value={buildWaMessage(waTarget)}
               className={`${inputCls} bg-slate-50 font-mono text-xs dark:bg-slate-950`}
             />
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal Kartu Identitas Pasien */}
+      <Modal
+        open={Boolean(patientTarget)}
+        onClose={() => setPatientTarget(null)}
+        title="Kartu Identitas Pasien"
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setPatientTarget(null)}
+              className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Tutup
+            </button>
+            {selectedPatient && (
+              <button
+                type="button"
+                onClick={() => {
+                  const p = selectedPatient;
+                  setPatientTarget(null);
+                  onPrint({ kind: 'kartu', patient: p });
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b6b4a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0f4c35]"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                Cetak Kartu
+              </button>
+            )}
+          </>
+        }
+      >
+        {patientTarget && (
+          <div className="space-y-3">
+            <div className="overflow-hidden rounded-xl border-2 border-[#1b6b4a] bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100">
+              <div className="flex items-center gap-3 bg-gradient-to-r from-[#1b6b4a] to-[#0f4c35] px-4 py-3 text-white">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white p-1">
+                  <ClinicLogo idSuffix="kasirIdCard" />
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate font-display text-sm font-bold tracking-tight">
+                    {settings.nama}
+                  </div>
+                  <div className="truncate text-[11px] text-emerald-100/90">
+                    {settings.info}
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 text-xs">
+                <div className="mb-3 flex items-center justify-between gap-2 border-b border-dashed border-slate-300 pb-2.5 dark:border-slate-700">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    No. Rekam Medis
+                  </span>
+                  <span className="font-mono text-sm font-bold text-[#1b6b4a] dark:text-emerald-400">
+                    {selectedPatient?.noRM || patientTarget.pasienNoRM || '-'}
+                  </span>
+                </div>
+
+                {selectedPatient ? (
+                  <dl className="space-y-2">
+                    <div className="flex justify-between gap-3">
+                      <dt className="shrink-0 text-slate-500 dark:text-slate-400">NIK</dt>
+                      <dd className="text-right font-mono font-semibold text-slate-900 dark:text-slate-100">
+                        {selectedPatient.nik || '-'}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="shrink-0 text-slate-500 dark:text-slate-400">Nama Lengkap</dt>
+                      <dd className="text-right font-semibold text-slate-900 dark:text-slate-100">
+                        {selectedPatient.nama}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="shrink-0 text-slate-500 dark:text-slate-400">JK / Umur</dt>
+                      <dd className="text-right text-slate-800 dark:text-slate-200">
+                        {selectedPatient.jk || '-'} / {selectedPatient.umur || '-'}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="shrink-0 text-slate-500 dark:text-slate-400">No. HP / WA</dt>
+                      <dd className="text-right font-mono text-slate-800 dark:text-slate-200">
+                        {selectedPatient.hp || '-'}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="shrink-0 text-slate-500 dark:text-slate-400">Desa / Wilayah</dt>
+                      <dd className="text-right text-slate-800 dark:text-slate-200">
+                        {extractDesaName(selectedPatient)}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-t border-slate-100 pt-2 dark:border-slate-800">
+                      <dt className="shrink-0 text-slate-500 dark:text-slate-400">Alamat</dt>
+                      <dd className="text-right leading-relaxed text-slate-800 dark:text-slate-200">
+                        {selectedPatient.alamat || '-'}
+                      </dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-500 dark:text-slate-400">Nama Pasien</span>
+                      <span className="font-semibold">{patientTarget.nama}</span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-500 dark:text-slate-400">No. HP / WA</span>
+                      <span className="font-mono">{patientTarget.hp || '-'}</span>
+                    </div>
+                    <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[11px] text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                      Data lengkap pasien tidak ditemukan di menu Data Pasien (kemungkinan sudah dihapus).
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal Surat Penagihan Otomatis (BON) & Ekspor PDF */}
+      <Modal
+        open={Boolean(billTarget)}
+        onClose={() => setBillTarget(null)}
+        title={`Surat Penagihan BON — ${billTarget?.nota || ''}`}
+        maxWidth="max-w-3xl"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setBillTarget(null)}
+              className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Tutup
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const data = buildLetterData();
+                if (!data) return;
+                setBillTarget(null);
+                onPrint({ kind: 'penagihan', data });
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Cetak
+            </button>
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b6b4a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0f4c35]"
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              Ekspor PDF
+            </button>
+          </>
+        }
+      >
+        {billTarget && (
+          <div className="space-y-4">
+            {/* Pengaturan cepat isi surat */}
+            <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/80 p-3.5 sm:grid-cols-2 lg:grid-cols-3 dark:border-slate-800 dark:bg-slate-950/50">
+              <div>
+                <label htmlFor="billNomorSurat" className={labelCls}>
+                  Nomor Surat
+                </label>
+                <input
+                  id="billNomorSurat"
+                  type="text"
+                  value={nomorSurat}
+                  onChange={(e) => setNomorSurat(e.target.value)}
+                  className={`${inputCls} font-mono text-xs`}
+                />
+              </div>
+              <div>
+                <label htmlFor="billTanggalSurat" className={labelCls}>
+                  Tanggal Surat
+                </label>
+                <input
+                  id="billTanggalSurat"
+                  type="date"
+                  value={tanggalSuratISO}
+                  onChange={(e) => {
+                    const nextISO = e.target.value;
+                    setTanggalSuratISO(nextISO);
+                    if (billTarget && nextISO) {
+                      setNomorSurat(getDefaultNomorSurat(billTarget, nextISO, settings.nama));
+                    }
+                  }}
+                  className={`${inputCls} text-xs`}
+                />
+              </div>
+              <div>
+                <label htmlFor="billJatuhTempo" className={labelCls}>
+                  Batas Pembayaran
+                </label>
+                <input
+                  id="billJatuhTempo"
+                  type="date"
+                  value={jatuhTempoISO}
+                  onChange={(e) => setJatuhTempoISO(e.target.value)}
+                  className={`${inputCls} text-xs`}
+                />
+              </div>
+              <div>
+                <label htmlFor="billPenandaTangan" className={labelCls}>
+                  Penanda Tangan
+                </label>
+                <input
+                  id="billPenandaTangan"
+                  type="text"
+                  value={penandaTangan}
+                  onChange={(e) => setPenandaTangan(e.target.value)}
+                  className={`${inputCls} text-xs`}
+                />
+              </div>
+              <div className="sm:col-span-1 lg:col-span-2">
+                <label htmlFor="billJabatan" className={labelCls}>
+                  Jabatan
+                </label>
+                <input
+                  id="billJabatan"
+                  type="text"
+                  value={jabatanPenandaTangan}
+                  onChange={(e) => setJabatanPenandaTangan(e.target.value)}
+                  className={`${inputCls} text-xs`}
+                />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label htmlFor="billCatatan" className={labelCls}>
+                  Catatan / Instruksi Pembayaran
+                </label>
+                <textarea
+                  id="billCatatan"
+                  rows={2}
+                  value={catatanPembayaran}
+                  onChange={(e) => setCatatanPembayaran(e.target.value)}
+                  className={`${inputCls} text-xs`}
+                />
+              </div>
+            </div>
+
+            {/* Pratinjau Surat A4 */}
+            <div className="rounded-lg border border-slate-200 bg-white p-5 text-xs leading-relaxed text-slate-900 shadow-sm">
+              <div className="flex items-center gap-3 border-b-2 border-[#1b6b4a] pb-3">
+                <div className="h-10 w-10 shrink-0">
+                  <ClinicLogo idSuffix="previewPenagihan" />
+                </div>
+                <div className="min-w-0">
+                  <div className="font-display text-base font-bold text-[#1b6b4a]">
+                    {settings.nama}
+                  </div>
+                  <div className="text-[11px] text-slate-600">{settings.info}</div>
+                </div>
+              </div>
+
+              <div className="mt-3 text-center font-display text-sm font-bold">
+                SURAT PENAGIHAN PEMBAYARAN (BON)
+              </div>
+
+              <div className="mt-3 flex flex-wrap justify-between gap-2 text-[11px]">
+                <div className="space-y-0.5">
+                  <div>
+                    <span className="inline-block w-16 text-slate-500">Nomor</span>:{' '}
+                    <span className="font-mono font-semibold">{nomorSurat || '-'}</span>
+                  </div>
+                  <div>
+                    <span className="inline-block w-16 text-slate-500">Lampiran</span>: 1 (satu) lembar
+                  </div>
+                  <div>
+                    <span className="inline-block w-16 text-slate-500">Perihal</span>:{' '}
+                    <strong>Pemberitahuan &amp; Penagihan Pembayaran (BON)</strong>
+                  </div>
+                </div>
+                <div className="font-medium">{formatLongDateID(tanggalSuratISO)}</div>
+              </div>
+
+              <div className="mt-3 space-y-0.5 text-[11px]">
+                <div>Kepada Yth.</div>
+                <div className="font-bold">Bpk./Ibu {billPatient?.nama || billTarget.nama}</div>
+                <div>No. Rekam Medis: {billPatient?.noRM || billTarget.pasienNoRM || '-'}</div>
+                {billPatient?.alamat && (
+                  <div>
+                    Alamat: {billPatient.alamat}
+                    {billPatient.desa ? ` (${extractDesaName(billPatient)})` : ''}
+                  </div>
+                )}
+                {(billPatient?.hp || billTarget.hp) && (
+                  <div>No. HP / WhatsApp: {billPatient?.hp || billTarget.hp}</div>
+                )}
+              </div>
+
+              <p className="mt-3 text-[11px]">
+                Dengan hormat, kami dari <strong>{settings.nama}</strong> menyampaikan
+                pengingat terkait tagihan pengobatan dengan status <strong>BON</strong> berikut:
+              </p>
+
+              <div className="mt-2.5 overflow-x-auto">
+                <table className="w-full border-collapse border border-slate-300 text-[11px]">
+                  <thead>
+                    <tr className="bg-[#1b6b4a] text-white">
+                      <th className="border border-slate-300 px-2 py-1.5 text-left">Nota</th>
+                      <th className="border border-slate-300 px-2 py-1.5 text-left">Tanggal</th>
+                      <th className="border border-slate-300 px-2 py-1.5 text-left">Rincian</th>
+                      <th className="border border-slate-300 px-2 py-1.5 text-right">Jumlah</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="border border-slate-300 px-2 py-1.5 font-mono font-semibold">
+                        {billTarget.nota}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap">
+                        {billTarget.tgl}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5">
+                        {billTarget.rincian || '-'}
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right font-mono whitespace-nowrap">
+                        {formatRupiah(
+                          billTarget.subtotal != null
+                            ? billTarget.subtotal
+                            : billTarget.total + (billTarget.diskon || 0)
+                        )}
+                      </td>
+                    </tr>
+                    {billTarget.diskon > 0 && (
+                      <tr>
+                        <td
+                          colSpan={3}
+                          className="border border-slate-300 px-2 py-1 text-right"
+                        >
+                          Diskon
+                        </td>
+                        <td className="border border-slate-300 px-2 py-1 text-right font-mono text-amber-700 whitespace-nowrap">
+                          - {formatRupiah(billTarget.diskon)}
+                        </td>
+                      </tr>
+                    )}
+                    <tr className="bg-red-50 font-bold text-red-700">
+                      <td colSpan={3} className="border border-slate-300 px-2 py-1.5 text-right">
+                        TOTAL TAGIHAN BON
+                      </td>
+                      <td className="border border-slate-300 px-2 py-1.5 text-right font-mono whitespace-nowrap">
+                        {formatRupiah(billTarget.total)}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mt-2.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px]">
+                <strong>Batas Waktu Pembayaran:</strong> {formatLongDateID(jatuhTempoISO)}
+              </div>
+
+              {catatanPembayaran.trim() && (
+                <p className="mt-2.5 text-[11px] text-slate-600">{catatanPembayaran.trim()}</p>
+              )}
+
+              <div className="mt-4 flex justify-end text-[11px]">
+                <div className="w-48">
+                  <div>{formatLongDateID(tanggalSuratISO)}</div>
+                  <div>Hormat kami,</div>
+                  <div className="font-bold">{settings.nama}</div>
+                  <div className="h-8" />
+                  <div className="border-t border-slate-300 pt-1 font-bold">
+                    {penandaTangan || 'Petugas Kasir / Admin'}
+                  </div>
+                  {jabatanPenandaTangan && (
+                    <div className="text-slate-500">{jabatanPenandaTangan}</div>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         )}
       </Modal>

@@ -140,8 +140,20 @@ export interface ToastMessage {
   type: ToastType;
 }
 
+export interface PenagihanLetterData {
+  nomorSurat: string;
+  tanggalSuratISO: string;
+  jatuhTempoISO: string;
+  penandaTangan: string;
+  jabatanPenandaTangan: string;
+  catatanPembayaran: string;
+  transaction: Transaction;
+  patient: Patient | null;
+}
+
 export type PrintPayload =
   | { kind: 'kartu'; patient: Patient }
   | { kind: 'resume'; record: MedicalRecord }
   | { kind: 'struk'; transaction: Transaction }
-  | { kind: 'riwayat'; patient: Patient | null; noRM: string; records: MedicalRecord[] };
+  | { kind: 'riwayat'; patient: Patient | null; noRM: string; records: MedicalRecord[] }
+  | { kind: 'penagihan'; data: PenagihanLetterData };

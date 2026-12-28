@@ -279,6 +279,7 @@ export default function App() {
           <KasirTab
             settings={store.db.settings}
             transactions={store.db.transaksi}
+            patients={store.db.pasien}
             onPayTransaction={store.payTransaction}
             onUpdateTransactionDate={store.updateTransactionDate}
             onPrint={setPrintPayload}
