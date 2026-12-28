@@ -1,7 +1,8 @@
 import { ClinicDatabase, Medicine, Patient, QueueItem, Transaction } from './types';
 
 export const DB_KEY = 'griya_medistra_db_v1';
-export const DEFAULT_LOGIN_BG = '/assets/aistudio/image_d66019dc.png';
+const LEGACY_LOGIN_BG = '/assets/aistudio/image_d66019dc.png';
+export const DEFAULT_LOGIN_BG = `${import.meta.env.BASE_URL}assets/aistudio/image_d66019dc.png`;
 
 export function getTodayISO(): string {
   const d = new Date();
@@ -123,13 +124,17 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
   if (!raw || typeof raw !== 'object') return fallback;
   const parsed = raw as Partial<ClinicDatabase>;
 
+  const rawLoginBg =
+    typeof parsed.settings?.loginBg === 'string'
+      ? parsed.settings.loginBg.trim()
+      : '';
   const settings = {
     nama: parsed.settings?.nama?.trim() || fallback.settings.nama,
     info: parsed.settings?.info?.trim() || fallback.settings.info,
     tema: parsed.settings?.tema === 'dark' ? ('dark' as const) : ('light' as const),
     loginBg:
-      typeof parsed.settings?.loginBg === 'string' && parsed.settings.loginBg.trim()
-        ? parsed.settings.loginBg.trim()
+      rawLoginBg && rawLoginBg !== LEGACY_LOGIN_BG
+        ? rawLoginBg
         : fallback.settings.loginBg || DEFAULT_LOGIN_BG,
   };
 
