@@ -1,8 +1,28 @@
 import { ClinicDatabase, Medicine, Patient, QueueItem, Transaction } from './types';
 
 export const DB_KEY = 'griya_medistra_db_v1';
-const LEGACY_LOGIN_BG = '/assets/aistudio/image_d66019dc.png';
-export const DEFAULT_LOGIN_BG = `${import.meta.env.BASE_URL}assets/aistudio/image_d66019dc.png`;
+const LEGACY_LOGIN_BGS = new Set([
+  '/assets/aistudio/image_d66019dc.png',
+  './assets/aistudio/image_d66019dc.png',
+]);
+
+type OfflineWindow = Window & {
+  __GRIYA_OFFLINE__?: boolean;
+  __GRIYA_OFFLINE_LOGIN_BG__?: string;
+};
+
+export const IS_OFFLINE_STANDALONE =
+  typeof window !== 'undefined' && Boolean((window as OfflineWindow).__GRIYA_OFFLINE__);
+
+const OFFLINE_BG =
+  typeof window !== 'undefined'
+    ? (window as OfflineWindow).__GRIYA_OFFLINE_LOGIN_BG__
+    : '';
+
+export const DEFAULT_LOGIN_BG =
+  IS_OFFLINE_STANDALONE && OFFLINE_BG
+    ? OFFLINE_BG
+    : `${import.meta.env.BASE_URL}assets/aistudio/image_d66019dc.png`;
 
 export function getTodayISO(): string {
   const d = new Date();
@@ -133,7 +153,11 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
     info: parsed.settings?.info?.trim() || fallback.settings.info,
     tema: parsed.settings?.tema === 'dark' ? ('dark' as const) : ('light' as const),
     loginBg:
-      rawLoginBg && rawLoginBg !== LEGACY_LOGIN_BG
+      rawLoginBg &&
+      !(
+        rawLoginBg === '/assets/aistudio/image_d66019dc.png' ||
+        (IS_OFFLINE_STANDALONE && LEGACY_LOGIN_BGS.has(rawLoginBg))
+      )
         ? rawLoginBg
         : fallback.settings.loginBg || DEFAULT_LOGIN_BG,
   };
