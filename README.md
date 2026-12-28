@@ -66,11 +66,11 @@ Aplikasi membuat data awal dan akun staf secara otomatis. Semua PIN contoh mengg
 
 | Username | Role | PIN |
 | --- | --- | --- |
-| `admin` | Admin | `1234` |
-| `dokter` | Dokter | `1234` |
-| `apoteker` | Apoteker | `1234` |
-| `kasir` | Kasir | `1234` |
-| `resepsionis` | Resepsionis | `1234` |
+| `admin` | Admin | `544323` |
+| `dokter` | Dokter | `2334234` |
+| `apoteker` | Apoteker | `3413414` |
+| `kasir` | Kasir | `` |
+| `resepsionis` | Resepsionis | `1341321` |
 
 Untuk penggunaan nyata, ubah PIN dan kelola akun melalui menu **Pengaturan Klinik**.
 
