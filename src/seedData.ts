@@ -1,5 +1,5 @@
 import { ClinicDatabase, ICD10Item, StaffUser } from './types';
-import { formatISOToID, getOffsetISO, getTodayISO } from './utils';
+import { DEFAULT_LOGIN_BG, formatISOToID, getOffsetISO, getTodayISO } from './utils';
 
 export const DEFAULT_USERS: StaffUser[] = [
   { id: 1, username: 'admin', nama: 'Admin Klinik', role: 'Admin', pin: '1234' },
@@ -67,6 +67,7 @@ export function createInitialSeedDatabase(): ClinicDatabase {
       nama: 'Griya Medistra',
       info: 'Jl Krida Mulya No 27 Kembaran Kulon Purbalingga | WA: 082332222009',
       tema: 'light',
+      loginBg: DEFAULT_LOGIN_BG,
     },
     users: DEFAULT_USERS,
     pasien: [

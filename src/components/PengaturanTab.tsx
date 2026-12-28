@@ -1,6 +1,7 @@
 import { ChangeEvent, useEffect, useMemo, useState } from 'react';
 import {
   Download,
+  Image as ImageIcon,
   KeyRound,
   Pencil,
   Plus,
@@ -17,6 +18,7 @@ import {
   UserRole,
 } from '../types';
 import {
+  DEFAULT_LOGIN_BG,
   downloadTextFile,
   escapeCSV,
   extractDesaName,
@@ -81,12 +83,59 @@ export function PengaturanTab({
   const [namaKlinik, setNamaKlinik] = useState(db.settings.nama);
   const [infoKlinik, setInfoKlinik] = useState(db.settings.info);
   const [tema, setTema] = useState<ThemeMode>(db.settings.tema);
+  const [loginBg, setLoginBg] = useState<string>(
+    db.settings.loginBg || DEFAULT_LOGIN_BG
+  );
+  const [bgPreviewFailed, setBgPreviewFailed] = useState(false);
 
   useEffect(() => {
     setNamaKlinik(db.settings.nama);
     setInfoKlinik(db.settings.info);
     setTema(db.settings.tema);
+    setLoginBg(db.settings.loginBg || DEFAULT_LOGIN_BG);
+    setBgPreviewFailed(false);
   }, [db.settings]);
+
+  const handleLoginBgUpload = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      onNotify('Pilih file gambar (JPG, PNG, atau WebP).', 'error');
+      e.target.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const rawDataUrl = String(ev.target?.result || '');
+      const img = new Image();
+      img.onload = () => {
+        const maxWidth = 1400;
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          setLoginBg(rawDataUrl);
+          setBgPreviewFailed(false);
+          onNotify('Foto dipilih. Klik Simpan Pengaturan untuk menerapkan.', 'info');
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.82);
+        setLoginBg(compressed);
+        setBgPreviewFailed(false);
+        onNotify('Foto latar belakang siap. Klik Simpan Pengaturan untuk menerapkan.', 'info');
+      };
+      img.onerror = () => {
+        onNotify('Gagal membaca file gambar.', 'error');
+      };
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   // Tambah akun
   const [regNama, setRegNama] = useState('');
@@ -297,11 +346,75 @@ export function PengaturanTab({
           </div>
         </div>
 
+        {/* Foto Latar Belakang Login */}
+        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+            <div className="relative aspect-video w-full shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-gradient-to-br from-[#0b2e21] to-slate-900 sm:w-56 dark:border-slate-700">
+              {!bgPreviewFailed && loginBg ? (
+                <img
+                  src={loginBg}
+                  alt="Pratinjau latar belakang login"
+                  referrerPolicy="no-referrer"
+                  onError={() => setBgPreviewFailed(true)}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center text-emerald-100/80">
+                  <ImageIcon className="h-6 w-6" />
+                </div>
+              )}
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(135deg, rgba(15, 76, 53, 0.42) 0%, rgba(15, 23, 42, 0.52) 100%)',
+                }}
+              />
+            </div>
+
+            <div className="flex-1 space-y-2.5">
+              <div>
+                <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                  Foto Latar Belakang Menu Login
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  Unggah foto gedung klinik (JPG, PNG, atau WebP). Gambar otomatis dikompres agar ringan di penyimpanan browser.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-700 whitespace-nowrap shrink-0">
+                  <ImageIcon className="h-3.5 w-3.5" />
+                  Ubah Foto Latar
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleLoginBgUpload}
+                    className="hidden"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={loginBg === DEFAULT_LOGIN_BG}
+                  onClick={() => {
+                    setLoginBg(DEFAULT_LOGIN_BG);
+                    setBgPreviewFailed(false);
+                    onNotify('Foto dikembalikan ke bawaan. Klik Simpan Pengaturan untuk menerapkan.', 'info');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Pakai Foto Bawaan
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() =>
-              onSaveSettings({ nama: namaKlinik, info: infoKlinik, tema })
+              onSaveSettings({ nama: namaKlinik, info: infoKlinik, tema, loginBg })
             }
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b6b4a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0f4c35] whitespace-nowrap shrink-0"
           >

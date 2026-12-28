@@ -1,6 +1,7 @@
 import { ClinicDatabase, Medicine, Patient, QueueItem, Transaction } from './types';
 
 export const DB_KEY = 'griya_medistra_db_v1';
+export const DEFAULT_LOGIN_BG = '/assets/aistudio/image_d66019dc.png';
 
 export function getTodayISO(): string {
   const d = new Date();
@@ -126,6 +127,10 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
     nama: parsed.settings?.nama?.trim() || fallback.settings.nama,
     info: parsed.settings?.info?.trim() || fallback.settings.info,
     tema: parsed.settings?.tema === 'dark' ? ('dark' as const) : ('light' as const),
+    loginBg:
+      typeof parsed.settings?.loginBg === 'string' && parsed.settings.loginBg.trim()
+        ? parsed.settings.loginBg.trim()
+        : fallback.settings.loginBg || DEFAULT_LOGIN_BG,
   };
 
   const users = Array.isArray(parsed.users) && parsed.users.length > 0

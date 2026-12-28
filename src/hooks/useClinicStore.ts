@@ -16,6 +16,7 @@ import {
 } from '../types';
 import {
   DB_KEY,
+  DEFAULT_LOGIN_BG,
   extractDesaName,
   formatISOToID,
   formatRupiah,
@@ -58,7 +59,15 @@ export function useClinicStore() {
     try {
       localStorage.setItem(DB_KEY, JSON.stringify(db));
     } catch {
-      // abaikan jika kuota penyimpanan penuh
+      // jika ukuran data terlalu besar (misal foto terlalu besar), tampilkan peringatan
+      setToasts((prev) => [
+        ...prev.slice(-2),
+        {
+          id: Date.now(),
+          text: 'Penyimpanan browser penuh. Gunakan foto dengan ukuran lebih kecil.',
+          type: 'error',
+        },
+      ]);
     }
   }, [db]);
 
@@ -117,6 +126,10 @@ export function useClinicStore() {
           nama: next.nama.trim() || 'Griya Medistra',
           info: next.info.trim(),
           tema: next.tema,
+          loginBg:
+            typeof next.loginBg === 'string' && next.loginBg.trim()
+              ? next.loginBg.trim()
+              : prev.settings.loginBg || DEFAULT_LOGIN_BG,
         },
       }));
       showToast('Pengaturan klinik disimpan.', 'success');

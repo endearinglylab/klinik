@@ -1,6 +1,7 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Eye, EyeOff, LogIn } from 'lucide-react';
 import { ClinicSettings } from '../types';
+import { DEFAULT_LOGIN_BG } from '../utils';
 import { ClinicLogo } from './ClinicLogo';
 
 interface LoginScreenProps {
@@ -12,6 +13,13 @@ export function LoginScreen({ settings, onLogin }: LoginScreenProps) {
   const [username, setUsername] = useState('');
   const [pin, setPin] = useState('');
   const [showPin, setShowPin] = useState(false);
+  const [bgFailed, setBgFailed] = useState(false);
+
+  const bgSrc = settings.loginBg?.trim() || DEFAULT_LOGIN_BG;
+
+  useEffect(() => {
+    setBgFailed(false);
+  }, [bgSrc]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -25,19 +33,22 @@ export function LoginScreen({ settings, onLogin }: LoginScreenProps) {
         background: 'linear-gradient(135deg, #0b2e21 0%, #0f172a 100%)',
       }}
     >
-      {/* Latar belakang foto rumah sakit */}
-      <img
-        src="/src/assets/images/login_hospital_bg_1798463119040.jpg"
-        alt="Latar belakang gedung rumah sakit modern"
-        referrerPolicy="no-referrer"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-      />
+      {/* Latar belakang foto klinik dari pengaturan */}
+      {!bgFailed && (
+        <img
+          src={bgSrc}
+          alt={`Latar belakang ${settings.nama}`}
+          referrerPolicy="no-referrer"
+          onError={() => setBgFailed(true)}
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+      )}
       {/* Overlay scrim hijau gelap agar kartu login kontras & mudah dibaca */}
       <div
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'linear-gradient(135deg, rgba(15, 76, 53, 0.72) 0%, rgba(15, 23, 42, 0.78) 100%)',
+            'linear-gradient(135deg, rgba(15, 76, 53, 0.56) 0%, rgba(15, 23, 42, 0.66) 100%)',
         }}
       />
 

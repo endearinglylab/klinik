@@ -15,6 +15,7 @@ export interface ClinicSettings {
   nama: string;
   info: string;
   tema: ThemeMode;
+  loginBg?: string;
 }
 
 export interface StaffUser {
