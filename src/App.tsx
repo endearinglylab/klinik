@@ -39,7 +39,14 @@ import { PrintPreviewModal } from './components/PrintPreviewModal';
 import { TindakanTab } from './components/TindakanTab';
 import { useClinicStore } from './hooks/useClinicStore';
 import { PrintPayload, StaffUser, TabId } from './types';
-import { daysBetweenISO, downloadTextFile, formatISOToID, getTodayISO } from './utils';
+import {
+  DEFAULT_NAV_ORDER,
+  daysBetweenISO,
+  downloadTextFile,
+  formatISOToID,
+  getTodayISO,
+  normalizeOrder,
+} from './utils';
 
 interface NavTabDef {
   id: TabId;
@@ -49,16 +56,16 @@ interface NavTabDef {
 }
 
 const NAV_TABS: NavTabDef[] = [
-  { id: 'dash', label: 'Dashboard & Antrean', icon: LayoutDashboard },
-  { id: 'kpi', label: 'KPI & Analisa', icon: TrendingUp, adminOnly: true },
-  { id: 'tv', label: 'Layar Antrean', icon: Monitor },
+  { id: 'dash', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'pasien', label: 'Data Pasien', icon: Users },
   { id: 'rm', label: 'Pemeriksaan & RM', icon: Stethoscope },
-  { id: 'obat', label: 'Stok Obat & Herbal', icon: Leaf },
-  { id: 'tindakan', label: 'Katalog Tindakan', icon: Activity },
-  { id: 'kasir', label: 'Kasir & Tagihan', icon: CreditCard },
+  { id: 'obat', label: 'Obat & Herbal', icon: Leaf },
+  { id: 'tindakan', label: 'Tindakan', icon: Activity },
+  { id: 'kasir', label: 'Kasir', icon: CreditCard },
   { id: 'lap', label: 'Laporan Keuangan', icon: BarChart3, adminOnly: true },
-  { id: 'set', label: 'Pengaturan Klinik', icon: Settings, adminOnly: true },
+  { id: 'kpi', label: 'Dashboard KPI', icon: TrendingUp, adminOnly: true },
+  { id: 'tv', label: 'Layar Antrean', icon: Monitor },
+  { id: 'set', label: 'Pengaturan', icon: Settings, adminOnly: true },
 ];
 
 export default function App() {
@@ -134,7 +141,14 @@ export default function App() {
 
   const isSelfPinEdit =
     pinTargetUser && store.currentUser && pinTargetUser.id === store.currentUser.id;
-  const visibleTabs = NAV_TABS.filter((t) => !t.adminOnly || store.isAdmin);
+  const orderedNavIds = normalizeOrder<TabId>(
+    store.db.settings.navOrder,
+    DEFAULT_NAV_ORDER
+  );
+  const tabById = new Map<TabId, NavTabDef>(NAV_TABS.map((t) => [t.id, t]));
+  const visibleTabs = orderedNavIds
+    .map((id) => tabById.get(id))
+    .filter((t): t is NavTabDef => Boolean(t) && (!t!.adminOnly || store.isAdmin));
   const effectiveTab: TabId =
     !store.isAdmin && (activeTab === 'kpi' || activeTab === 'lap' || activeTab === 'set')
       ? 'dash'
@@ -181,14 +195,14 @@ export default function App() {
               <h1 className="truncate font-display text-lg font-bold tracking-tight">
                 {store.db.settings.nama}
               </h1>
-              <p className="hidden truncate text-xs text-emerald-100/90 sm:block">
+              <p className="hidden truncate text-xs text-white/85 sm:block">
                 {store.db.settings.info}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <span className="hidden text-xs font-medium text-emerald-50 md:inline whitespace-nowrap">
+            <span className="hidden text-xs font-medium text-white/95 md:inline whitespace-nowrap">
               {store.currentUser.nama} · {store.currentUser.role}
             </span>
 
@@ -237,7 +251,7 @@ export default function App() {
         aria-label="Menu Utama"
         className="no-print border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
       >
-        <div className="no-scrollbar mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-0.5 gap-y-0 px-3 sm:px-6">
           {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const active = effectiveTab === tab.id;
@@ -246,13 +260,13 @@ export default function App() {
                 key={tab.id}
                 type="button"
                 onClick={() => handleSwitchTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 border-b-2 px-3.5 py-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 sm:text-sm ${
+                className={`inline-flex items-center gap-1.5 border-b-2 px-2.5 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 sm:px-3 sm:py-3 sm:text-[13px] ${
                   active
                     ? 'border-[#1b6b4a] text-[#1b6b4a] dark:border-emerald-400 dark:text-emerald-400'
                     : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:text-slate-100'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
                 {tab.label}
               </button>
             );
@@ -319,6 +333,7 @@ export default function App() {
             onDeleteQueue={store.deleteQueueItem}
             onGoToPatients={() => setActiveTab('pasien')}
             onNotify={store.showToast}
+            sectionOrder={store.db.settings.dashboardSections}
           />
         )}
 
@@ -433,11 +448,6 @@ export default function App() {
             onSaveSettings={store.saveSettings}
             onMarkBackupDone={store.markBackupDone}
             onRestoreDatabase={store.restoreDatabase}
-            onResetSeed={() => {
-              const ok = store.resetToSeedData();
-              if (ok) setPendingQueueId(null);
-              return ok;
-            }}
             onResetOperational={() => {
               const ok = store.resetOperationalData();
               if (ok) setPendingQueueId(null);

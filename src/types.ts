@@ -2,6 +2,14 @@ export type UserRole = 'Admin' | 'Dokter' | 'Apoteker' | 'Kasir' | 'Resepsionis'
 
 export type ThemeMode = 'light' | 'dark';
 
+export type AccentTheme = 'emerald' | 'blue' | 'teal' | 'indigo' | 'rose' | 'amber';
+
+export type AppFontFamily = 'dm-sans' | 'plus-jakarta' | 'inter' | 'nunito' | 'system';
+
+export type AppFontScale = 'sm' | 'md' | 'lg' | 'xl';
+
+export type DashboardSectionId = 'kpi' | 'form_antrean' | 'daftar_antrean' | 'followup';
+
 export type TabId =
   | 'dash'
   | 'kpi'
@@ -18,6 +26,11 @@ export interface ClinicSettings {
   nama: string;
   info: string;
   tema: ThemeMode;
+  accentColor?: AccentTheme;
+  fontFamily?: AppFontFamily;
+  fontScale?: AppFontScale;
+  dashboardSections?: DashboardSectionId[];
+  navOrder?: TabId[];
   loginBg?: string;
   lastBackupISO?: string;
 }

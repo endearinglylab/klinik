@@ -21,7 +21,9 @@ import {
 } from '../types';
 import {
   DB_KEY,
+  DEFAULT_DASHBOARD_SECTIONS,
   DEFAULT_LOGIN_BG,
+  DEFAULT_NAV_ORDER,
   extractDesaName,
   formatISOToID,
   formatRupiah,
@@ -33,6 +35,7 @@ import {
   getTodayISO,
   inferServiceFeeType,
   normalizeDatabase,
+  normalizeOrder,
 } from '../utils';
 
 function loadInitialDB(): ClinicDatabase {
@@ -55,11 +58,20 @@ export function useClinicStore() {
   const [currentUser, setCurrentUser] = useState<StaffUser | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  // Sinkronkan tema dark/light ke root <html> agar Tailwind v4 dark: bekerja penuh
+  // Sinkronkan tema dark/light, warna aksen, jenis font, dan skala teks ke root <html>
   useEffect(() => {
+    const root = document.documentElement;
     const isDark = db.settings.tema === 'dark';
-    document.documentElement.classList.toggle('dark', isDark);
-  }, [db.settings.tema]);
+    root.classList.toggle('dark', isDark);
+    root.dataset.accent = db.settings.accentColor || 'emerald';
+    root.dataset.font = db.settings.fontFamily || 'dm-sans';
+    root.dataset.fontScale = db.settings.fontScale || 'md';
+  }, [
+    db.settings.tema,
+    db.settings.accentColor,
+    db.settings.fontFamily,
+    db.settings.fontScale,
+  ]);
 
   // Sinkronkan antar-tab browser (berguna untuk Layar Antrean TV di jendela/monitor terpisah)
   useEffect(() => {
@@ -137,7 +149,7 @@ export function useClinicStore() {
 
   // --- Settings & Backup ---
   const saveSettings = useCallback(
-    (next: ClinicSettings) => {
+    (next: ClinicSettings, opts?: { silent?: boolean }) => {
       if (currentUser?.role !== 'Admin') {
         showToast('Hanya Admin yang dapat mengubah pengaturan klinik.', 'error');
         return false;
@@ -148,6 +160,17 @@ export function useClinicStore() {
           nama: next.nama.trim() || 'Griya Medistra',
           info: next.info.trim(),
           tema: next.tema,
+          accentColor: next.accentColor ?? prev.settings.accentColor ?? 'emerald',
+          fontFamily: next.fontFamily ?? prev.settings.fontFamily ?? 'dm-sans',
+          fontScale: next.fontScale ?? prev.settings.fontScale ?? 'md',
+          dashboardSections: normalizeOrder(
+            next.dashboardSections ?? prev.settings.dashboardSections,
+            DEFAULT_DASHBOARD_SECTIONS
+          ),
+          navOrder: normalizeOrder(
+            next.navOrder ?? prev.settings.navOrder,
+            DEFAULT_NAV_ORDER
+          ),
           loginBg:
             typeof next.loginBg === 'string' && next.loginBg.trim()
               ? next.loginBg.trim()
@@ -155,7 +178,9 @@ export function useClinicStore() {
           lastBackupISO: prev.settings.lastBackupISO,
         },
       }));
-      showToast('Pengaturan klinik disimpan.', 'success');
+      if (!opts?.silent) {
+        showToast('Pengaturan klinik disimpan.', 'success');
+      }
       return true;
     },
     [currentUser, showToast]
@@ -211,30 +236,6 @@ export function useClinicStore() {
     },
     [currentUser, showToast]
   );
-
-  const resetToSeedData = useCallback(() => {
-    if (currentUser?.role !== 'Admin') {
-      showToast('Hanya Admin yang dapat mereset data contoh.', 'error');
-      return false;
-    }
-    const seed = createInitialSeedDatabase();
-    const nextDb: ClinicDatabase = {
-      ...seed,
-      antrean: [],
-      calledQueueId: null,
-      calledAt: '',
-    };
-    setDb(nextDb);
-    try {
-      localStorage.setItem(DB_KEY, JSON.stringify(nextDb));
-    } catch {
-      // akan dicoba ulang oleh useEffect
-    }
-    const adminRef = nextDb.users.find((u) => u.id === currentUser.id) || nextDb.users[0];
-    setCurrentUser(adminRef);
-    showToast('Data berhasil direset ke data contoh awal (antrean dikosongkan).', 'info');
-    return true;
-  }, [currentUser, showToast]);
 
   const resetOperationalData = useCallback(() => {
     if (currentUser?.role !== 'Admin') {
@@ -1434,7 +1435,6 @@ export function useClinicStore() {
     markBackupDone,
     toggleTheme,
     restoreDatabase,
-    resetToSeedData,
     resetOperationalData,
     addUser,
     updateUser,

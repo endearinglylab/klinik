@@ -1,25 +1,44 @@
 import { ChangeEvent, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  Check,
   Download,
   FileDown,
   Image as ImageIcon,
   KeyRound,
+  LayoutGrid,
+  Moon,
+  Palette,
   Pencil,
   Plus,
   RotateCcw,
   Save,
+  Sun,
   Trash2,
+  Type,
   Upload,
 } from 'lucide-react';
 import {
+  AccentTheme,
+  AppFontFamily,
+  AppFontScale,
   ClinicDatabase,
   ClinicSettings,
+  DashboardSectionId,
   StaffUser,
+  TabId,
   ThemeMode,
   UserRole,
 } from '../types';
 import {
+  ACCENT_THEMES,
+  DASHBOARD_SECTION_LABELS,
+  DEFAULT_DASHBOARD_SECTIONS,
   DEFAULT_LOGIN_BG,
+  DEFAULT_NAV_ORDER,
+  FONT_OPTIONS,
+  FONT_SCALE_OPTIONS,
   IS_OFFLINE_STANDALONE,
   downloadTextFile,
   escapeCSV,
@@ -28,6 +47,7 @@ import {
   formatRupiah,
   getTodayISO,
   getTransactionPaymentSummary,
+  normalizeOrder,
   toTitleCase,
 } from '../utils';
 import { ConfirmModal, Modal } from './Modal';
@@ -35,10 +55,9 @@ import { ConfirmModal, Modal } from './Modal';
 interface PengaturanTabProps {
   db: ClinicDatabase;
   currentUser: StaffUser;
-  onSaveSettings: (settings: ClinicSettings) => boolean;
+  onSaveSettings: (settings: ClinicSettings, opts?: { silent?: boolean }) => boolean;
   onMarkBackupDone: () => void;
   onRestoreDatabase: (raw: unknown) => boolean;
-  onResetSeed: () => boolean;
   onResetOperational: () => boolean;
   onAddUser: (payload: {
     nama: string;
@@ -73,13 +92,34 @@ const ROLE_ORDER: Record<UserRole, number> = {
   Resepsionis: 5,
 };
 
+const NAV_TAB_LABELS: Record<TabId, string> = {
+  dash: 'Dashboard',
+  pasien: 'Data Pasien',
+  rm: 'Pemeriksaan & RM',
+  obat: 'Obat & Herbal',
+  tindakan: 'Tindakan',
+  kasir: 'Kasir',
+  lap: 'Laporan Keuangan',
+  kpi: 'Dashboard KPI',
+  tv: 'Layar Antrean',
+  set: 'Pengaturan',
+};
+
+function moveItem<T>(list: T[], index: number, direction: -1 | 1): T[] {
+  const target = index + direction;
+  if (target < 0 || target >= list.length) return list;
+  const copy = [...list];
+  const [moved] = copy.splice(index, 1);
+  copy.splice(target, 0, moved);
+  return copy;
+}
+
 export function PengaturanTab({
   db,
   currentUser,
   onSaveSettings,
   onMarkBackupDone,
   onRestoreDatabase,
-  onResetSeed,
   onResetOperational,
   onAddUser,
   onUpdateUser,
@@ -94,6 +134,35 @@ export function PengaturanTab({
     db.settings.loginBg || DEFAULT_LOGIN_BG
   );
   const [bgPreviewFailed, setBgPreviewFailed] = useState(false);
+
+  const activeAccent: AccentTheme = db.settings.accentColor || 'emerald';
+  const activeFont: AppFontFamily = db.settings.fontFamily || 'dm-sans';
+  const activeScale: AppFontScale = db.settings.fontScale || 'md';
+  const activeDashboardSections = useMemo(
+    () =>
+      normalizeOrder<DashboardSectionId>(
+        db.settings.dashboardSections,
+        DEFAULT_DASHBOARD_SECTIONS
+      ),
+    [db.settings.dashboardSections]
+  );
+  const activeNavOrder = useMemo(
+    () => normalizeOrder<TabId>(db.settings.navOrder, DEFAULT_NAV_ORDER),
+    [db.settings.navOrder]
+  );
+
+  const applyInstantAppearance = (patch: Partial<ClinicSettings>) => {
+    onSaveSettings(
+      {
+        ...db.settings,
+        nama: namaKlinik,
+        info: infoKlinik,
+        loginBg,
+        ...patch,
+      },
+      { silent: true }
+    );
+  };
 
   useEffect(() => {
     setNamaKlinik(db.settings.nama);
@@ -163,7 +232,6 @@ export function PengaturanTab({
   const [editUserRole, setEditUserRole] = useState<UserRole>('Resepsionis');
 
   const [deleteUserTarget, setDeleteUserTarget] = useState<StaffUser | null>(null);
-  const [confirmResetSeed, setConfirmResetSeed] = useState(false);
   const [confirmResetOps, setConfirmResetOps] = useState(false);
 
   const today = getTodayISO();
@@ -443,7 +511,13 @@ export function PengaturanTab({
           <button
             type="button"
             onClick={() =>
-              onSaveSettings({ nama: namaKlinik, info: infoKlinik, tema, loginBg })
+              onSaveSettings({
+                ...db.settings,
+                nama: namaKlinik,
+                info: infoKlinik,
+                tema,
+                loginBg,
+              })
             }
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b6b4a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0f4c35] whitespace-nowrap shrink-0"
           >
@@ -486,14 +560,6 @@ export function PengaturanTab({
             <RotateCcw className="h-3.5 w-3.5" />
             Reset Antrean, Kasir &amp; Keuangan
           </button>
-          <button
-            type="button"
-            onClick={() => setConfirmResetSeed(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-4 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:bg-slate-900 dark:text-red-400 dark:hover:bg-red-950/30 whitespace-nowrap shrink-0"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset Data Contoh
-          </button>
         </div>
 
         <p className="mt-3 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -505,6 +571,293 @@ export function PengaturanTab({
           </strong>
           {' '}— disarankan mengunduh Backup JSON minimal 7 hari sekali.
         </p>
+      </div>
+
+      {/* Kustomisasi Tema, Font, Ukuran & Urutan Dashboard */}
+      <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Palette className="mt-0.5 h-5 w-5 shrink-0 text-[#1b6b4a] dark:text-emerald-400" />
+            <div>
+              <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+                Kustomisasi Tema, Font, Ukuran &amp; Urutan Dashboard
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Perubahan langsung diterapkan dan tersimpan otomatis di perangkat ini.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onSaveSettings({
+                ...db.settings,
+                nama: namaKlinik,
+                info: infoKlinik,
+                tema,
+                loginBg,
+                accentColor: 'emerald',
+                fontFamily: 'dm-sans',
+                fontScale: 'md',
+                dashboardSections: [...DEFAULT_DASHBOARD_SECTIONS],
+                navOrder: [...DEFAULT_NAV_ORDER],
+              });
+              onNotify('Tampilan, font, ukuran, dan urutan dikembalikan ke default.', 'info');
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset Tampilan &amp; Urutan Default
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          {/* Mode Tema & Warna Aksen */}
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50 space-y-4">
+            <div>
+              <div className="mb-2 text-xs font-bold text-slate-800 dark:text-slate-100">
+                Mode Tema
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTema('light');
+                    applyInstantAppearance({ tema: 'light' });
+                  }}
+                  className={`inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                    tema === 'light'
+                      ? 'border-[#1b6b4a] bg-white text-[#1b6b4a] shadow-sm dark:border-emerald-400 dark:bg-slate-900 dark:text-emerald-300'
+                      : 'border-slate-200 bg-transparent text-slate-600 hover:bg-white/70 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-900/60'
+                  }`}
+                >
+                  <Sun className="h-3.5 w-3.5" />
+                  Terang
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTema('dark');
+                    applyInstantAppearance({ tema: 'dark' });
+                  }}
+                  className={`inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                    tema === 'dark'
+                      ? 'border-[#1b6b4a] bg-white text-[#1b6b4a] shadow-sm dark:border-emerald-400 dark:bg-slate-900 dark:text-emerald-300'
+                      : 'border-slate-200 bg-transparent text-slate-600 hover:bg-white/70 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-900/60'
+                  }`}
+                >
+                  <Moon className="h-3.5 w-3.5" />
+                  Gelap
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-2 text-xs font-bold text-slate-800 dark:text-slate-100">
+                Warna Aksen Aplikasi
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {ACCENT_THEMES.map((opt) => {
+                  const selected = activeAccent === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => applyInstantAppearance({ accentColor: opt.id })}
+                      className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-semibold transition-colors ${
+                        selected
+                          ? 'border-[#1b6b4a] bg-white text-slate-900 shadow-sm dark:border-emerald-400 dark:bg-slate-900 dark:text-slate-100'
+                          : 'border-slate-200 bg-white/60 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-300 dark:hover:bg-slate-900'
+                      }`}
+                    >
+                      <span
+                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white"
+                        style={{ backgroundColor: opt.primary }}
+                      >
+                        {selected && <Check className="h-3 w-3" />}
+                      </span>
+                      <span className="truncate">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Jenis Font & Ukuran Teks */}
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50 space-y-4">
+            <div>
+              <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
+                <Type className="h-3.5 w-3.5 text-[#1b6b4a] dark:text-emerald-400" />
+                Jenis Font
+              </div>
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {FONT_OPTIONS.map((opt) => {
+                  const selected = activeFont === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => applyInstantAppearance({ fontFamily: opt.id })}
+                      style={{ fontFamily: opt.cssFamily }}
+                      className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors ${
+                        selected
+                          ? 'border-[#1b6b4a] bg-white text-slate-900 shadow-sm dark:border-emerald-400 dark:bg-slate-900 dark:text-slate-100'
+                          : 'border-slate-200 bg-white/60 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-300 dark:hover:bg-slate-900'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-bold">{opt.label}</div>
+                        <div className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                          {opt.desc}
+                        </div>
+                      </div>
+                      {selected && (
+                        <Check className="h-3.5 w-3.5 shrink-0 text-[#1b6b4a] dark:text-emerald-400" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-2 text-xs font-bold text-slate-800 dark:text-slate-100">
+                Ukuran Teks &amp; Skala Tampilan
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {FONT_SCALE_OPTIONS.map((opt) => {
+                  const selected = activeScale === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => applyInstantAppearance({ fontScale: opt.id })}
+                      className={`rounded-lg border px-2 py-2 text-center transition-colors ${
+                        selected
+                          ? 'border-[#1b6b4a] bg-white text-[#1b6b4a] shadow-sm dark:border-emerald-400 dark:bg-slate-900 dark:text-emerald-300'
+                          : 'border-slate-200 bg-white/60 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-300 dark:hover:bg-slate-900'
+                      }`}
+                    >
+                      <div className="text-xs font-bold leading-tight">{opt.label}</div>
+                      <div className="text-[10px] opacity-75 tabular-nums">{opt.percent}</div>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 rounded-md border border-dashed border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                Pratinjau: <strong>{namaKlinik || 'Griya Medistra'}</strong> — Antrean A-01 · Rp 50.000 (hasil cetak tetap proporsional).
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Urutan Seksi Dashboard & Urutan Menu Tab */}
+        <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
+            <div className="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
+              <LayoutGrid className="h-3.5 w-3.5 text-[#1b6b4a] dark:text-emerald-400" />
+              Urutan Seksi Dashboard
+            </div>
+            <div className="space-y-1.5">
+              {activeDashboardSections.map((secId, idx) => (
+                <div
+                  key={secId}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-slate-100 font-mono text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300 tabular-nums">
+                      {idx + 1}
+                    </span>
+                    <span className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      {DASHBOARD_SECTION_LABELS[secId]}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() =>
+                        applyInstantAppearance({
+                          dashboardSections: moveItem(activeDashboardSections, idx, -1),
+                        })
+                      }
+                      aria-label={`Pindahkan ${DASHBOARD_SECTION_LABELS[secId]} ke atas`}
+                      className="rounded border border-slate-200 p-1 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === activeDashboardSections.length - 1}
+                      onClick={() =>
+                        applyInstantAppearance({
+                          dashboardSections: moveItem(activeDashboardSections, idx, 1),
+                        })
+                      }
+                      aria-label={`Pindahkan ${DASHBOARD_SECTION_LABELS[secId]} ke bawah`}
+                      className="rounded border border-slate-200 p-1 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
+            <div className="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
+              <LayoutGrid className="h-3.5 w-3.5 text-[#1b6b4a] dark:text-emerald-400" />
+              Urutan Menu Tab Navigasi
+            </div>
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              {activeNavOrder.map((tabId, idx) => (
+                <div
+                  key={tabId}
+                  className="flex items-center justify-between gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-slate-100 font-mono text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300 tabular-nums">
+                      {idx + 1}
+                    </span>
+                    <span className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      {NAV_TAB_LABELS[tabId]}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() =>
+                        applyInstantAppearance({
+                          navOrder: moveItem(activeNavOrder, idx, -1),
+                        })
+                      }
+                      aria-label={`Geser tab ${NAV_TAB_LABELS[tabId]} ke kiri`}
+                      className="rounded border border-slate-200 p-1 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      <ArrowUp className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === activeNavOrder.length - 1}
+                      onClick={() =>
+                        applyInstantAppearance({
+                          navOrder: moveItem(activeNavOrder, idx, 1),
+                        })
+                      }
+                      aria-label={`Geser tab ${NAV_TAB_LABELS[tabId]} ke kanan`}
+                      className="rounded border border-slate-200 p-1 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      <ArrowDown className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Ringkasan Keuangan Cepat */}
@@ -913,15 +1266,6 @@ export function PengaturanTab({
         confirmLabel="Ya, Reset Operasional"
         onConfirm={onResetOperational}
         onCancel={() => setConfirmResetOps(false)}
-      />
-
-      <ConfirmModal
-        open={confirmResetSeed}
-        title="Reset ke Data Contoh Awal"
-        description="Seluruh data pasien, rekam medis, obat, dan transaksi saat ini akan diganti dengan data contoh awal, dan antrean dashboard akan dikosongkan. Lanjutkan?"
-        confirmLabel="Ya, Reset Data"
-        onConfirm={onResetSeed}
-        onCancel={() => setConfirmResetSeed(false)}
       />
     </div>
   );

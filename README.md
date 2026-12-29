@@ -10,7 +10,7 @@ Aplikasi manajemen klinik berbasis web untuk mengelola antrean, data pasien, rek
 - **Stok obat dan herbal**: mengelola produk, harga, satuan, stok, dan penambahan persediaan.
 - **Kasir dan tagihan**: membuat transaksi, mencatat pembayaran, mengelola status lunas/bon, mencetak struk, dan mengirim ringkasan melalui WhatsApp.
 - **Laporan keuangan**: melihat pendapatan, transaksi, dan mengunduh laporan CSV.
-- **Pengaturan klinik**: mengubah nama dan informasi klinik, latar login, tema, akun staf, PIN, backup JSON, pemulihan data, dan reset ke data contoh.
+- **Pengaturan klinik**: mengubah nama dan informasi klinik, latar login, tema, akun staf, PIN, backup JSON, pemulihan data, dan reset operasional (antrean, kasir, dan keuangan).
 - **Cetak**: menyediakan pratinjau cetak untuk kartu pasien, resume pemeriksaan, riwayat kunjungan, dan struk.
 - **Pembatasan akses**: menu laporan dan pengaturan hanya tersedia untuk pengguna Admin.
 

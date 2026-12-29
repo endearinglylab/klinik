@@ -1,4 +1,4 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, Fragment, ReactNode, useMemo, useState } from 'react';
 import {
   BellRing,
   CalendarClock,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   ClinicSettings,
+  DashboardSectionId,
   MedicalRecord,
   Medicine,
   Patient,
@@ -23,11 +24,13 @@ import {
   Transaction,
 } from '../types';
 import {
+  DEFAULT_DASHBOARD_SECTIONS,
   daysBetweenISO,
   formatISOToID,
   formatRupiah,
   getTodayISO,
   getTransactionPaymentSummary,
+  normalizeOrder,
   waFormat,
 } from '../utils';
 import { ConfirmModal, Modal } from './Modal';
@@ -49,6 +52,7 @@ interface DashboardTabProps {
   onDeleteQueue: (queueId: number) => void;
   onGoToPatients: () => void;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
+  sectionOrder?: DashboardSectionId[];
 }
 
 export function DashboardTab({
@@ -68,6 +72,7 @@ export function DashboardTab({
   onDeleteQueue,
   onGoToPatients,
   onNotify,
+  sectionOrder,
 }: DashboardTabProps) {
   const today = getTodayISO();
   const [queueDate, setQueueDate] = useState(today);
@@ -220,9 +225,14 @@ export function DashboardTab({
     }
   };
 
-  return (
-    <div className="space-y-5">
-      {/* KPI Row */}
+  const orderedSections = normalizeOrder<DashboardSectionId>(
+    sectionOrder ?? settings.dashboardSections,
+    DEFAULT_DASHBOARD_SECTIONS
+  );
+
+  const sectionMap: Record<DashboardSectionId, ReactNode> = {
+    kpi: (
+      /* KPI Row */
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -284,8 +294,9 @@ export function DashboardTab({
           )}
         </div>
       </div>
-
-      {/* Add Queue Form */}
+    ),
+    form_antrean: (
+      /* Add Queue Form */
       <form
         onSubmit={handleSubmit}
         className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
@@ -430,8 +441,9 @@ export function DashboardTab({
           </div>
         </div>
       </form>
-
-      {/* Queue List */}
+    ),
+    daftar_antrean: (
+      /* Queue List */
       <div className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
           <div>
@@ -572,8 +584,9 @@ export function DashboardTab({
           </table>
         </div>
       </div>
-
-      {/* Pengingat Kontrol Ulang / Follow-Up */}
+    ),
+    followup: (
+      /* Pengingat Kontrol Ulang / Follow-Up */
       <div className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
           <div className="flex items-start gap-2.5">
@@ -727,6 +740,14 @@ export function DashboardTab({
           </table>
         </div>
       </div>
+    ),
+  };
+
+  return (
+    <div className="space-y-5">
+      {orderedSections.map((id) => (
+        <Fragment key={id}>{sectionMap[id]}</Fragment>
+      ))}
 
       {/* Modal Kirim WA Pengingat Kontrol */}
       <Modal

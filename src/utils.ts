@@ -1,5 +1,9 @@
 import {
+  AccentTheme,
+  AppFontFamily,
+  AppFontScale,
   ClinicDatabase,
+  DashboardSectionId,
   MedicalRecord,
   Medicine,
   Patient,
@@ -8,8 +12,92 @@ import {
   QueueItem,
   ServiceFeeType,
   SinglePaymentMethod,
+  TabId,
   Transaction,
 } from './types';
+
+export const DEFAULT_DASHBOARD_SECTIONS: DashboardSectionId[] = [
+  'kpi',
+  'form_antrean',
+  'daftar_antrean',
+  'followup',
+];
+
+export const DEFAULT_NAV_ORDER: TabId[] = [
+  'dash',
+  'pasien',
+  'rm',
+  'obat',
+  'tindakan',
+  'kasir',
+  'lap',
+  'kpi',
+  'tv',
+  'set',
+];
+
+export const ACCENT_THEMES: Array<{
+  id: AccentTheme;
+  label: string;
+  primary: string;
+  dark: string;
+}> = [
+  { id: 'emerald', label: 'Hijau Klinik', primary: '#1b6b4a', dark: '#0f4c35' },
+  { id: 'blue', label: 'Biru Medis', primary: '#1d4ed8', dark: '#1e3a8a' },
+  { id: 'teal', label: 'Toska', primary: '#0f766e', dark: '#115e59' },
+  { id: 'indigo', label: 'Indigo', primary: '#4338ca', dark: '#312e81' },
+  { id: 'rose', label: 'Rose', primary: '#be123c', dark: '#881337' },
+  { id: 'amber', label: 'Amber', primary: '#b45309', dark: '#78350f' },
+];
+
+export const FONT_OPTIONS: Array<{
+  id: AppFontFamily;
+  label: string;
+  desc: string;
+  cssFamily: string;
+}> = [
+  { id: 'dm-sans', label: 'DM Sans', desc: 'Bersih & modern (Default)', cssFamily: '"DM Sans", system-ui, sans-serif' },
+  { id: 'plus-jakarta', label: 'Plus Jakarta Sans', desc: 'Geometris & tegas', cssFamily: '"Plus Jakarta Sans", system-ui, sans-serif' },
+  { id: 'inter', label: 'Inter', desc: 'Jelas untuk tabel & angka', cssFamily: '"Inter", system-ui, sans-serif' },
+  { id: 'nunito', label: 'Nunito', desc: 'Ramah & membulat', cssFamily: '"Nunito", system-ui, sans-serif' },
+  { id: 'system', label: 'Font Sistem', desc: 'Ringan & cepat (offline)', cssFamily: 'system-ui, -apple-system, sans-serif' },
+];
+
+export const FONT_SCALE_OPTIONS: Array<{
+  id: AppFontScale;
+  label: string;
+  percent: string;
+}> = [
+  { id: 'sm', label: 'Kecil', percent: '90%' },
+  { id: 'md', label: 'Normal', percent: '100%' },
+  { id: 'lg', label: 'Besar', percent: '110%' },
+  { id: 'xl', label: 'Ekstra Besar', percent: '120%' },
+];
+
+export const DASHBOARD_SECTION_LABELS: Record<DashboardSectionId, string> = {
+  kpi: 'Ringkasan KPI Harian',
+  form_antrean: 'Form Tambah Antrean',
+  daftar_antrean: 'Daftar Antrean Harian',
+  followup: 'Pengingat Kontrol Ulang',
+};
+
+export function normalizeOrder<T extends string>(raw: unknown, defaults: readonly T[]): T[] {
+  const valid = new Set<T>(defaults);
+  const result: T[] = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === 'string' && valid.has(item as T) && !result.includes(item as T)) {
+        result.push(item as T);
+      }
+    }
+  }
+  for (const def of defaults) {
+    if (!result.includes(def)) {
+      result.push(def);
+    }
+  }
+  return result;
+}
 
 export const SERVICE_FEE_PRESETS: Record<Exclude<ServiceFeeType, 'Lainnya'>, number> = {
   Reguler: 50000,
@@ -338,10 +426,25 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
     typeof parsed.settings?.loginBg === 'string'
       ? parsed.settings.loginBg.trim()
       : '';
+  const validAccents = new Set<AccentTheme>(ACCENT_THEMES.map((a) => a.id));
+  const validFonts = new Set<AppFontFamily>(FONT_OPTIONS.map((f) => f.id));
+  const validScales = new Set<AppFontScale>(FONT_SCALE_OPTIONS.map((s) => s.id));
+  const rawAccent = parsed.settings?.accentColor;
+  const rawFont = parsed.settings?.fontFamily;
+  const rawScale = parsed.settings?.fontScale;
+
   const settings = {
     nama: parsed.settings?.nama?.trim() || fallback.settings.nama,
     info: parsed.settings?.info?.trim() || fallback.settings.info,
     tema: parsed.settings?.tema === 'dark' ? ('dark' as const) : ('light' as const),
+    accentColor: (rawAccent && validAccents.has(rawAccent) ? rawAccent : 'emerald') as AccentTheme,
+    fontFamily: (rawFont && validFonts.has(rawFont) ? rawFont : 'dm-sans') as AppFontFamily,
+    fontScale: (rawScale && validScales.has(rawScale) ? rawScale : 'md') as AppFontScale,
+    dashboardSections: normalizeOrder<DashboardSectionId>(
+      parsed.settings?.dashboardSections,
+      DEFAULT_DASHBOARD_SECTIONS
+    ),
+    navOrder: normalizeOrder<TabId>(parsed.settings?.navOrder, DEFAULT_NAV_ORDER),
     loginBg:
       rawLoginBg &&
       !(
