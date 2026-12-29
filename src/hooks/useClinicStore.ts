@@ -218,10 +218,21 @@ export function useClinicStore() {
       return false;
     }
     const seed = createInitialSeedDatabase();
-    setDb(seed);
-    const adminRef = seed.users.find((u) => u.id === currentUser.id) || seed.users[0];
+    const nextDb: ClinicDatabase = {
+      ...seed,
+      antrean: [],
+      calledQueueId: null,
+      calledAt: '',
+    };
+    setDb(nextDb);
+    try {
+      localStorage.setItem(DB_KEY, JSON.stringify(nextDb));
+    } catch {
+      // akan dicoba ulang oleh useEffect
+    }
+    const adminRef = nextDb.users.find((u) => u.id === currentUser.id) || nextDb.users[0];
     setCurrentUser(adminRef);
-    showToast('Data berhasil direset ke data contoh awal.', 'info');
+    showToast('Data berhasil direset ke data contoh awal (antrean dikosongkan).', 'info');
     return true;
   }, [currentUser, showToast]);
 
@@ -230,14 +241,22 @@ export function useClinicStore() {
       showToast('Hanya Admin yang dapat mereset data antrean, kasir, dan keuangan.', 'error');
       return false;
     }
-    setDb((prev) => ({
-      ...prev,
-      antrean: [],
-      calledQueueId: null,
-      calledAt: '',
-      transaksi: [],
-      rm: prev.rm.map((r) => ({ ...r, trxId: undefined })),
-    }));
+    setDb((prev) => {
+      const nextDb: ClinicDatabase = {
+        ...prev,
+        antrean: [],
+        calledQueueId: null,
+        calledAt: '',
+        transaksi: [],
+        rm: prev.rm.map((r) => ({ ...r, trxId: undefined })),
+      };
+      try {
+        localStorage.setItem(DB_KEY, JSON.stringify(nextDb));
+      } catch {
+        // akan dicoba ulang oleh useEffect
+      }
+      return nextDb;
+    });
     showToast(
       'Data antrean, kasir, dan keuangan berhasil direset. Data pasien & stok obat tetap tersimpan.',
       'success'

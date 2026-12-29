@@ -433,8 +433,16 @@ export default function App() {
             onSaveSettings={store.saveSettings}
             onMarkBackupDone={store.markBackupDone}
             onRestoreDatabase={store.restoreDatabase}
-            onResetSeed={store.resetToSeedData}
-            onResetOperational={store.resetOperationalData}
+            onResetSeed={() => {
+              const ok = store.resetToSeedData();
+              if (ok) setPendingQueueId(null);
+              return ok;
+            }}
+            onResetOperational={() => {
+              const ok = store.resetOperationalData();
+              if (ok) setPendingQueueId(null);
+              return ok;
+            }}
             onAddUser={store.addUser}
             onUpdateUser={store.updateUser}
             onDeleteUser={store.deleteUser}

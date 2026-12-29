@@ -3,7 +3,7 @@ import { DEFAULT_LOGIN_BG, formatISOToID, getOffsetISO, getTodayISO } from './ut
 
 export const DEFAULT_USERS: StaffUser[] = [
   { id: 1, username: 'admin', nama: 'Admin Klinik', role: 'Admin', pin: '1234' },
-  { id: 2, username: 'dokter', nama: 'dr. Hendra Wijaya', role: 'Dokter', pin: '1234' },
+  { id: 2, username: 'dokter', nama: 'dr. Fahmi Achmad Darojat', role: 'Dokter', pin: '1234' },
   { id: 3, username: 'apoteker', nama: 'apt. Siti Rahma', role: 'Apoteker', pin: '1234' },
   { id: 4, username: 'kasir', nama: 'Dina Lestari', role: 'Kasir', pin: '1234' },
   { id: 5, username: 'resepsionis', nama: 'Rina Kusuma', role: 'Resepsionis', pin: '1234' },

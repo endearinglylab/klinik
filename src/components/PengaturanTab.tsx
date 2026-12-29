@@ -918,7 +918,7 @@ export function PengaturanTab({
       <ConfirmModal
         open={confirmResetSeed}
         title="Reset ke Data Contoh Awal"
-        description="Seluruh data pasien, rekam medis, obat, dan transaksi saat ini akan diganti dengan data contoh awal. Lanjutkan?"
+        description="Seluruh data pasien, rekam medis, obat, dan transaksi saat ini akan diganti dengan data contoh awal, dan antrean dashboard akan dikosongkan. Lanjutkan?"
         confirmLabel="Ya, Reset Data"
         onConfirm={onResetSeed}
         onCancel={() => setConfirmResetSeed(false)}

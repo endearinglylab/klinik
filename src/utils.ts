@@ -357,14 +357,20 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
   };
 
   const users = Array.isArray(parsed.users) && parsed.users.length > 0
-    ? parsed.users.map((u, idx) => ({
-        ...u,
-        id: Number(u.id) || Date.now() + idx,
-        username: String(u.username || '').trim().toLowerCase(),
-        nama: String(u.nama || '').trim() || 'Staf Klinik',
-        role: u.role || 'Resepsionis',
-        pin: String(u.pin || '1234'),
-      }))
+    ? parsed.users.map((u, idx) => {
+        const rawNama = String(u.nama || '').trim() || 'Staf Klinik';
+        const migratedNama = /^dr\.?\s*hendra(\s+wijaya)?$/i.test(rawNama)
+          ? 'dr. Fahmi Achmad Darojat'
+          : rawNama;
+        return {
+          ...u,
+          id: Number(u.id) || Date.now() + idx,
+          username: String(u.username || '').trim().toLowerCase(),
+          nama: migratedNama,
+          role: u.role || 'Resepsionis',
+          pin: String(u.pin || '1234'),
+        };
+      })
     : [...fallback.users];
 
   // Pastikan akun role bawaan tersedia jika terhapus pada backup versi sangat lama
