@@ -5,6 +5,7 @@
 
 import { useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   BarChart3,
   CreditCard,
@@ -18,9 +19,11 @@ import {
   Settings,
   Stethoscope,
   Sun,
+  TrendingUp,
   Users,
   X,
 } from 'lucide-react';
+import { AnalyticsTab } from './components/AnalyticsTab';
 import { ClinicLogo } from './components/ClinicLogo';
 import { DashboardTab } from './components/DashboardTab';
 import { KasirTab } from './components/KasirTab';
@@ -33,6 +36,7 @@ import { PasienTab } from './components/PasienTab';
 import { PemeriksaanTab } from './components/PemeriksaanTab';
 import { PengaturanTab } from './components/PengaturanTab';
 import { PrintPreviewModal } from './components/PrintPreviewModal';
+import { TindakanTab } from './components/TindakanTab';
 import { useClinicStore } from './hooks/useClinicStore';
 import { PrintPayload, StaffUser, TabId } from './types';
 import { daysBetweenISO, downloadTextFile, formatISOToID, getTodayISO } from './utils';
@@ -46,10 +50,12 @@ interface NavTabDef {
 
 const NAV_TABS: NavTabDef[] = [
   { id: 'dash', label: 'Dashboard & Antrean', icon: LayoutDashboard },
+  { id: 'kpi', label: 'KPI & Analisa', icon: TrendingUp, adminOnly: true },
   { id: 'tv', label: 'Layar Antrean', icon: Monitor },
   { id: 'pasien', label: 'Data Pasien', icon: Users },
   { id: 'rm', label: 'Pemeriksaan & RM', icon: Stethoscope },
   { id: 'obat', label: 'Stok Obat & Herbal', icon: Leaf },
+  { id: 'tindakan', label: 'Katalog Tindakan', icon: Activity },
   { id: 'kasir', label: 'Kasir & Tagihan', icon: CreditCard },
   { id: 'lap', label: 'Laporan Keuangan', icon: BarChart3, adminOnly: true },
   { id: 'set', label: 'Pengaturan Klinik', icon: Settings, adminOnly: true },
@@ -69,7 +75,7 @@ export default function App() {
   const [confirmPin, setConfirmPin] = useState('');
 
   const handleSwitchTab = (tab: TabId) => {
-    if ((tab === 'lap' || tab === 'set') && !store.isAdmin) {
+    if ((tab === 'kpi' || tab === 'lap' || tab === 'set') && !store.isAdmin) {
       store.showToast('Hanya Admin yang dapat mengakses menu ini.', 'error');
       return;
     }
@@ -130,7 +136,7 @@ export default function App() {
     pinTargetUser && store.currentUser && pinTargetUser.id === store.currentUser.id;
   const visibleTabs = NAV_TABS.filter((t) => !t.adminOnly || store.isAdmin);
   const effectiveTab: TabId =
-    !store.isAdmin && (activeTab === 'lap' || activeTab === 'set')
+    !store.isAdmin && (activeTab === 'kpi' || activeTab === 'lap' || activeTab === 'set')
       ? 'dash'
       : activeTab;
 
@@ -316,6 +322,17 @@ export default function App() {
           />
         )}
 
+        {effectiveTab === 'kpi' && store.isAdmin && (
+          <AnalyticsTab
+            patients={store.db.pasien}
+            queue={store.db.antrean}
+            records={store.db.rm}
+            medicines={store.db.obat}
+            transactions={store.db.transaksi}
+            onNotify={store.showToast}
+          />
+        )}
+
         {effectiveTab === 'tv' && (
           <LayarAntreanTab
             settings={store.db.settings}
@@ -351,6 +368,7 @@ export default function App() {
             queue={store.db.antrean}
             patients={store.db.pasien}
             medicines={store.db.obat}
+            procedures={store.db.tindakan}
             records={store.db.rm}
             icdList={store.db.icd10}
             canEditRM={store.canEditRM}
@@ -359,6 +377,7 @@ export default function App() {
             onConsumeInitialQueueId={() => setPendingQueueId(null)}
             onSaveICD10={store.saveICD10}
             onDeleteICD10={store.deleteICD10}
+            onSaveProcedure={store.saveProcedure}
             onSaveExamination={store.saveExamination}
             onUpdateMedicalRecord={store.updateMedicalRecord}
             onPrint={setPrintPayload}
@@ -374,6 +393,16 @@ export default function App() {
             onSaveMedicine={store.saveMedicine}
             onAddStock={store.addMedicineStock}
             onDeleteMedicine={store.deleteMedicine}
+          />
+        )}
+
+        {effectiveTab === 'tindakan' && (
+          <TindakanTab
+            procedures={store.db.tindakan}
+            records={store.db.rm}
+            canManage={store.canEditRM}
+            onSaveProcedure={store.saveProcedure}
+            onDeleteProcedure={store.deleteProcedure}
           />
         )}
 

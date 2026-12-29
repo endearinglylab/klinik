@@ -1,6 +1,12 @@
 import { Printer } from 'lucide-react';
 import { ClinicSettings, PrintPayload } from '../types';
-import { extractDesaName, formatRupiah, getRecordCostSummary } from '../utils';
+import {
+  extractDesaName,
+  formatRupiah,
+  formatVitalSignsLine,
+  getRecordCostSummary,
+  getTransactionPaymentSummary,
+} from '../utils';
 import { formatLongDateID } from '../utils/penagihanPdf';
 import { numberToTerbilang } from '../utils/suratSakitPdf';
 import { ClinicLogo } from './ClinicLogo';
@@ -154,6 +160,7 @@ function PrintDocument({
 
   if (payload.kind === 'struk') {
     const t = payload.transaction;
+    const sum = getTransactionPaymentSummary(t);
     return (
       <div className="mx-auto max-w-xs text-xs text-slate-900">
         <div className="text-center">
@@ -183,20 +190,49 @@ function PrintDocument({
         <div className="space-y-1 tabular-nums">
           <div className="flex justify-between">
             <span>Subtotal</span>
-            <span>{formatRupiah(t.subtotal)}</span>
+            <span>{formatRupiah(sum.subtotal)}</span>
           </div>
-          {t.diskon > 0 && (
+          {sum.diskon > 0 && (
             <div className="flex justify-between text-slate-600">
               <span>Diskon</span>
-              <span>- {formatRupiah(t.diskon)}</span>
+              <span>- {formatRupiah(sum.diskon)}</span>
             </div>
           )}
           <div className="flex justify-between pt-1 text-sm font-bold">
             <span>TOTAL</span>
-            <span>{formatRupiah(t.total)}</span>
+            <span>{formatRupiah(sum.total)}</span>
           </div>
+          {sum.entries.length > 0 && (
+            <div className="mt-1.5 space-y-0.5 border-t border-dashed border-slate-300 pt-1.5 text-[11px]">
+              <div className="font-semibold text-slate-600">Rincian Pembayaran:</div>
+              {sum.entries.map((entry) => (
+                <div key={entry.id} className="flex justify-between gap-2 text-slate-700">
+                  <span>
+                    {entry.metode} ({entry.tgl})
+                  </span>
+                  <span className="font-mono">{formatRupiah(entry.nominal)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {(sum.terbayar > 0 || sum.sisa > 0) && (
+            <div className="mt-1 space-y-0.5 border-t border-dashed border-slate-300 pt-1 text-[11px]">
+              <div className="flex justify-between">
+                <span>Terbayar</span>
+                <span className="font-mono font-semibold text-[#1b6b4a]">
+                  {formatRupiah(sum.terbayar)}
+                </span>
+              </div>
+              {sum.sisa > 0 && (
+                <div className="flex justify-between font-bold text-red-700">
+                  <span>Sisa Tagihan</span>
+                  <span className="font-mono">{formatRupiah(sum.sisa)}</span>
+                </div>
+              )}
+            </div>
+          )}
           <div className="flex justify-between pt-1 text-[11px] text-slate-600">
-            <span>Metode: {t.metode}</span>
+            <span>Metode: {sum.methodLabel}</span>
             <span>Status: {t.status}</span>
           </div>
         </div>
@@ -232,8 +268,7 @@ function PrintDocument({
             <strong>Tanggal:</strong> {r.tgl}
           </div>
           <div className="col-span-2">
-            <strong>Tanda Vital:</strong> TD {r.tensi || '-'} · TB {r.tb || '-'} cm · BB{' '}
-            {r.bb || '-'} kg
+            <strong>Tanda Vital:</strong> {formatVitalSignsLine(r, true)}
           </div>
         </div>
         <div className="space-y-2 text-xs leading-relaxed">
@@ -257,12 +292,19 @@ function PrintDocument({
             <strong>Plan / Terapi (P):</strong>
             <div className="whitespace-pre-line text-slate-700">{r.p || '-'}</div>
           </div>
+          {r.tindakanText && (
+            <div>
+              <strong>Tindakan / Cek Lab:</strong>
+              <div className="text-slate-700">{r.tindakanText}</div>
+            </div>
+          )}
           <div>
             <strong>Resep Obat / Herbal:</strong>
             <div className="text-slate-700">{r.resepText || '-'}</div>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
             <strong>Biaya Layanan:</strong> Jasa {cost.jenisLayanan} ({formatRupiah(cost.biayaJasa)})
+            {cost.biayaTindakan > 0 ? ` + Tindakan ${formatRupiah(cost.biayaTindakan)}` : ''}
             {cost.biayaObat > 0 ? ` + Obat ${formatRupiah(cost.biayaObat)}` : ''} ={' '}
             <strong className="font-mono text-[#1b6b4a]">{formatRupiah(cost.total)}</strong>
           </div>
@@ -598,7 +640,19 @@ function PrintDocument({
                 <td className="py-0.5 align-top text-slate-600">Tanda Vital</td>
                 <td className="py-0.5 align-top">:</td>
                 <td className="py-0.5">
-                  TD {d.tensi || '-'} · TB {d.tb || '-'} cm · BB {d.bb || '-'} kg
+                  {formatVitalSignsLine(
+                    {
+                      tensi: d.tensi,
+                      tb: d.tb,
+                      bb: d.bb,
+                      suhu: d.suhu,
+                      nadi: d.nadi,
+                      rr: d.rr,
+                      spo2: d.spo2,
+                      skalaNyeri: d.skalaNyeri,
+                    },
+                    true
+                  )}
                 </td>
               </tr>
               <tr>
@@ -750,7 +804,8 @@ function PrintDocument({
     const d = payload.data;
     const t = d.transaction;
     const p = d.patient;
-    const subtotal = t.subtotal != null ? t.subtotal : t.total + (t.diskon || 0);
+    const paySum = getTransactionPaymentSummary(t);
+    const subtotal = paySum.subtotal;
     return (
       <div className="space-y-4 text-xs leading-relaxed text-slate-900">
         <div className="flex items-center gap-3 border-b-2 border-[#1b6b4a] pb-3">
@@ -766,7 +821,7 @@ function PrintDocument({
         </div>
 
         <h4 className="text-center font-display text-sm font-bold tracking-wide">
-          SURAT PENAGIHAN PEMBAYARAN (BON)
+          SURAT PENAGIHAN PEMBAYARAN ({t.status === 'DP' ? 'SISA DP' : 'BON'})
         </h4>
 
         <div className="flex flex-wrap justify-between gap-2 text-[11px]">
@@ -826,22 +881,32 @@ function PrintDocument({
                 {formatRupiah(subtotal)}
               </td>
             </tr>
-            {t.diskon > 0 && (
+            {paySum.diskon > 0 && (
               <tr>
                 <td colSpan={3} className="border border-slate-300 px-2.5 py-1.5 text-right">
                   Diskon / Potongan
                 </td>
                 <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono text-amber-700 whitespace-nowrap">
-                  - {formatRupiah(t.diskon)}
+                  - {formatRupiah(paySum.diskon)}
+                </td>
+              </tr>
+            )}
+            {paySum.terbayar > 0 && (
+              <tr>
+                <td colSpan={3} className="border border-slate-300 px-2.5 py-1.5 text-right">
+                  Sudah Dibayar (DP / Cicilan)
+                </td>
+                <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono text-emerald-700 whitespace-nowrap">
+                  - {formatRupiah(paySum.terbayar)}
                 </td>
               </tr>
             )}
             <tr className="bg-red-50 font-bold text-red-700">
               <td colSpan={3} className="border border-slate-300 px-2.5 py-2 text-right">
-                TOTAL TAGIHAN BON
+                {paySum.terbayar > 0 ? 'SISA TAGIHAN YANG HARUS DIBAYAR' : 'TOTAL TAGIHAN BON'}
               </td>
               <td className="border border-slate-300 px-2.5 py-2 text-right font-mono whitespace-nowrap">
-                {formatRupiah(t.total)}
+                {formatRupiah(paySum.terbayar > 0 ? paySum.sisa : paySum.total)}
               </td>
             </tr>
           </tbody>
@@ -849,7 +914,10 @@ function PrintDocument({
 
         <div className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-[11px]">
           <strong>Batas Waktu Pembayaran:</strong> {formatLongDateID(d.jatuhTempoISO)} ·{' '}
-          <span className="font-semibold text-red-700">Status: BON (Belum Lunas)</span>
+          <span className="font-semibold text-red-700">
+            Status: {t.status}
+            {paySum.terbayar > 0 ? ` (Sisa ${formatRupiah(paySum.sisa)})` : ' (Belum Lunas)'}
+          </span>
         </div>
 
         {d.catatanPembayaran.trim() && (
@@ -940,12 +1008,16 @@ function PrintDocument({
                   <strong>Keluhan (S):</strong> {r.s ? r.s.replace(/\n/g, ' ') : '-'}
                 </div>
                 <div>
-                  <strong>Tanda Vital:</strong> TD {r.tensi || '-'} · TB {r.tb || '-'} cm ·
-                  BB {r.bb || '-'} kg
+                  <strong>Tanda Vital:</strong> {formatVitalSignsLine(r, true)}
                 </div>
                 {r.labRingkas && (
                   <div>
                     <strong>Lab:</strong> {r.labRingkas}
+                  </div>
+                )}
+                {r.tindakanText && (
+                  <div>
+                    <strong>Tindakan:</strong> {r.tindakanText}
                   </div>
                 )}
                 {r.p && (
@@ -958,6 +1030,7 @@ function PrintDocument({
                 </div>
                 <div className="mt-1 border-t border-dashed border-slate-200 pt-1">
                   <strong>Biaya:</strong> Jasa {cost.jenisLayanan} ({formatRupiah(cost.biayaJasa)})
+                  {cost.biayaTindakan > 0 ? ` + Tindakan ${formatRupiah(cost.biayaTindakan)}` : ''}
                   {cost.biayaObat > 0 ? ` + Obat ${formatRupiah(cost.biayaObat)}` : ''}
                   {cost.diskon > 0 ? ` - Diskon ${formatRupiah(cost.diskon)}` : ''} ={' '}
                   <strong className="font-mono text-[#1b6b4a]">{formatRupiah(cost.total)}</strong>

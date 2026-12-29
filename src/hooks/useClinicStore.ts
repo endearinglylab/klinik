@@ -5,14 +5,18 @@ import {
   ClinicSettings,
   ICD10Item,
   MedicalRecord,
-  Medicine,
   Patient,
+  PaymentEntry,
   PaymentMethod,
   PrescriptionItem,
+  ProcedureItem,
+  ProcedureRecordItem,
   ServiceFeeType,
+  SinglePaymentMethod,
   StaffUser,
   ToastMessage,
   ToastType,
+  TransactionStatus,
   UserRole,
 } from '../types';
 import {
@@ -25,6 +29,7 @@ import {
   generateNextNoRM,
   generateNextNota,
   generateNextObatKode,
+  generateNextTindakanKode,
   getTodayISO,
   inferServiceFeeType,
   normalizeDatabase,
@@ -784,6 +789,102 @@ export function useClinicStore() {
     [canManageObat, db.transaksi, showToast]
   );
 
+  // --- Procedure / Tindakan Catalog ---
+  const saveProcedure = useCallback(
+    (payload: {
+      id?: number;
+      kode?: string;
+      nama: string;
+      kategori: string;
+      harga: number;
+      keterangan?: string;
+    }): { ok: boolean; item?: ProcedureItem } => {
+      if (!canEditRM) {
+        showToast('Hanya Admin dan Dokter yang dapat mengelola katalog tindakan.', 'error');
+        return { ok: false };
+      }
+      const nama = payload.nama.trim();
+      if (!nama) {
+        showToast('Nama tindakan wajib diisi.', 'error');
+        return { ok: false };
+      }
+      const dup = db.tindakan.find(
+        (t) =>
+          t.nama.toLowerCase() === nama.toLowerCase() &&
+          t.id !== (payload.id ?? -1)
+      );
+      if (dup) {
+        showToast(`Tindakan "${nama}" sudah ada di katalog.`, 'error');
+        return { ok: false };
+      }
+
+      const cleanHarga = Math.max(0, Number(payload.harga) || 0);
+      const cleanKategori = payload.kategori.trim() || 'Tindakan Medis';
+      const cleanKeterangan = (payload.keterangan || '').trim();
+      let savedItem: ProcedureItem | undefined;
+
+      setDb((prev) => {
+        if (payload.id) {
+          return {
+            ...prev,
+            tindakan: prev.tindakan.map((t) => {
+              if (t.id !== payload.id) return t;
+              savedItem = {
+                ...t,
+                kode: (payload.kode || t.kode).trim().toUpperCase() || t.kode,
+                nama,
+                kategori: cleanKategori,
+                harga: cleanHarga,
+                keterangan: cleanKeterangan,
+              };
+              return savedItem;
+            }),
+          };
+        }
+        const kode =
+          (payload.kode || '').trim().toUpperCase() ||
+          generateNextTindakanKode(prev.tindakan);
+        savedItem = {
+          id: Date.now(),
+          kode,
+          nama,
+          kategori: cleanKategori,
+          harga: cleanHarga,
+          keterangan: cleanKeterangan,
+        };
+        return {
+          ...prev,
+          tindakan: [...prev.tindakan, savedItem],
+        };
+      });
+
+      showToast(
+        payload.id
+          ? `Tindakan "${nama}" diperbarui.`
+          : `Tindakan "${nama}" ditambahkan ke katalog.`,
+        'success'
+      );
+      return { ok: true, item: savedItem };
+    },
+    [canEditRM, db.tindakan, showToast]
+  );
+
+  const deleteProcedure = useCallback(
+    (id: number): boolean => {
+      if (!canEditRM) {
+        showToast('Hanya Admin dan Dokter yang dapat menghapus katalog tindakan.', 'error');
+        return false;
+      }
+      setDb((prev) => ({
+        ...prev,
+        tindakan: prev.tindakan.filter((t) => t.id !== id),
+      }));
+      showToast('Tindakan dihapus dari katalog.', 'info');
+      return true;
+    },
+    [canEditRM, showToast]
+  );
+
   // --- Medical Record & Billing Sync ---
   const saveExamination = useCallback(
     (payload: {
@@ -792,6 +893,11 @@ export function useClinicStore() {
       tensi: string;
       tb: string;
       bb: string;
+      suhu?: string;
+      nadi?: string;
+      rr?: string;
+      spo2?: string;
+      skalaNyeri?: string;
       s: string;
       o: string;
       a: string;
@@ -799,6 +905,7 @@ export function useClinicStore() {
       labRingkas: string;
       jenisLayanan?: ServiceFeeType;
       biayaJasa: number;
+      tindakanItems?: ProcedureRecordItem[];
       resepItems: PrescriptionItem[];
       followUpDateISO?: string;
       followUpNote?: string;
@@ -830,15 +937,30 @@ export function useClinicStore() {
       const tglLabel = formatISOToID(tglISO);
       const biayaJasa = Math.max(0, Number(payload.biayaJasa) || 0);
       const jenisLayanan = inferServiceFeeType(biayaJasa, payload.jenisLayanan);
+      const cleanTindakan = (payload.tindakanItems || []).map((t) => ({
+        ...t,
+        qty: Math.max(1, Number(t.qty) || 1),
+        harga: Math.max(0, Number(t.harga) || 0),
+        sub: Math.max(0, Number(t.harga) || 0) * Math.max(1, Number(t.qty) || 1),
+      }));
+      const totalTindakan = cleanTindakan.reduce((sum, t) => sum + t.sub, 0);
+      const tindakanText = cleanTindakan
+        .map((t) => `${t.nama} x${t.qty}${t.catatan ? ` (${t.catatan})` : ''}`)
+        .join('; ');
+
       const cleanItems = payload.resepItems.map((k) => ({
         ...k,
         sub: (Number(k.harga) || 0) * (Number(k.qty) || 0),
       }));
       const totalObat = cleanItems.reduce((sum, k) => sum + k.sub, 0);
-      const subtotal = biayaJasa + totalObat;
+      const subtotal = biayaJasa + totalTindakan + totalObat;
       const resepText = cleanItems
         .map((k) => `${k.nama} x${k.qty} (${k.dosis || 'Sesuai anjuran'})`)
         .join('; ');
+
+      const rincianParts = [`Jasa ${jenisLayanan} ${formatRupiah(biayaJasa)}`];
+      if (tindakanText) rincianParts.push(`Tindakan: ${tindakanText}`);
+      if (resepText) rincianParts.push(`Obat: ${resepText}`);
 
       const rmId = Date.now();
       const trxId = rmId + 1;
@@ -860,6 +982,11 @@ export function useClinicStore() {
           tensi: payload.tensi.trim(),
           tb: payload.tb.trim(),
           bb: payload.bb.trim(),
+          suhu: (payload.suhu || '').trim(),
+          nadi: (payload.nadi || '').trim(),
+          rr: (payload.rr || '').trim(),
+          spo2: (payload.spo2 || '').trim(),
+          skalaNyeri: (payload.skalaNyeri || '').trim(),
           s: payload.s.trim(),
           o: payload.o.trim(),
           a: diagnosa,
@@ -867,6 +994,8 @@ export function useClinicStore() {
           labRingkas: payload.labRingkas.trim(),
           jenisLayanan,
           biayaJasa,
+          tindakanItems: cleanTindakan,
+          tindakanText,
           resepItems: cleanItems,
           resepText,
           followUpDateISO: (payload.followUpDateISO || '').trim(),
@@ -883,16 +1012,21 @@ export function useClinicStore() {
           pasienNoRM: ant.noRM,
           nama: ant.nama,
           hp: ant.hp || '',
-          rincian: `Jasa ${jenisLayanan} ${formatRupiah(biayaJasa)}${resepText ? ' | Obat: ' + resepText : ''}`,
+          rincian: rincianParts.join(' | '),
           obatIds: cleanItems.map((k) => k.id),
           resepItems: cleanItems,
+          tindakanItems: cleanTindakan,
+          biayaTindakan: totalTindakan,
           jenisLayanan,
           biayaJasa,
           subtotal,
           diskon: 0,
           total: subtotal,
           metode: '-' as PaymentMethod,
-          status: 'Belum Lunas' as const,
+          status: 'Belum Lunas' as TransactionStatus,
+          pembayaran: [] as PaymentEntry[],
+          terbayar: 0,
+          sisa: subtotal,
         };
 
         const nextAntrean = prev.antrean.map((a) =>
@@ -925,6 +1059,11 @@ export function useClinicStore() {
       tensi: string;
       tb: string;
       bb: string;
+      suhu?: string;
+      nadi?: string;
+      rr?: string;
+      spo2?: string;
+      skalaNyeri?: string;
       s: string;
       o: string;
       a: string;
@@ -932,6 +1071,7 @@ export function useClinicStore() {
       labRingkas: string;
       jenisLayanan?: ServiceFeeType;
       biayaJasa: number;
+      tindakanItems?: ProcedureRecordItem[];
       resepItems: PrescriptionItem[];
       resepText: string;
       followUpDateISO?: string;
@@ -983,9 +1123,23 @@ export function useClinicStore() {
       const tglLabel = formatISOToID(tglISO);
       const biayaJasa = Math.max(0, Number(payload.biayaJasa) || 0);
       const jenisLayanan = inferServiceFeeType(biayaJasa, payload.jenisLayanan);
+      const cleanTindakan = (payload.tindakanItems ?? existing.tindakanItems ?? []).map((t) => ({
+        ...t,
+        qty: Math.max(1, Number(t.qty) || 1),
+        harga: Math.max(0, Number(t.harga) || 0),
+        sub: Math.max(0, Number(t.harga) || 0) * Math.max(1, Number(t.qty) || 1),
+      }));
+      const totalTindakan = cleanTindakan.reduce((sum, t) => sum + t.sub, 0);
+      const tindakanText = cleanTindakan
+        .map((t) => `${t.nama} x${t.qty}${t.catatan ? ` (${t.catatan})` : ''}`)
+        .join('; ');
       const totalObat = cleanItems.reduce((sum, k) => sum + k.sub, 0);
-      const newSubtotal = biayaJasa + totalObat;
+      const newSubtotal = biayaJasa + totalTindakan + totalObat;
       const resepText = payload.resepText.trim();
+
+      const rincianParts = [`Jasa ${jenisLayanan} ${formatRupiah(biayaJasa)}`];
+      if (tindakanText) rincianParts.push(`Tindakan: ${tindakanText}`);
+      if (resepText) rincianParts.push(`Obat: ${resepText}`);
 
       let syncedTrx = false;
       setDb((prev) => {
@@ -1004,6 +1158,11 @@ export function useClinicStore() {
                 tensi: payload.tensi.trim(),
                 tb: payload.tb.trim(),
                 bb: payload.bb.trim(),
+                suhu: (payload.suhu ?? r.suhu ?? '').trim(),
+                nadi: (payload.nadi ?? r.nadi ?? '').trim(),
+                rr: (payload.rr ?? r.rr ?? '').trim(),
+                spo2: (payload.spo2 ?? r.spo2 ?? '').trim(),
+                skalaNyeri: (payload.skalaNyeri ?? r.skalaNyeri ?? '').trim(),
                 s: payload.s.trim(),
                 o: payload.o.trim(),
                 a: diagnosa,
@@ -1011,6 +1170,8 @@ export function useClinicStore() {
                 labRingkas: payload.labRingkas.trim(),
                 jenisLayanan,
                 biayaJasa,
+                tindakanItems: cleanTindakan,
+                tindakanText,
                 resepItems: cleanItems,
                 resepText,
                 followUpDateISO:
@@ -1030,18 +1191,43 @@ export function useClinicStore() {
         const nextTrx = prev.transaksi.map((t) => {
           if (!existing.trxId || t.id !== existing.trxId) return t;
           syncedTrx = true;
-          const diskon = Number(t.diskon) || 0;
+          const diskon = Math.min(Math.max(0, Number(t.diskon) || 0), newSubtotal);
+          const newTotal = Math.max(0, newSubtotal - diskon);
+          const entries = Array.isArray(t.pembayaran) ? t.pembayaran : [];
+          const terbayar =
+            entries.length > 0
+              ? entries.reduce((s, e) => s + (Number(e.nominal) || 0), 0)
+              : t.status === 'Lunas'
+                ? t.total
+                : Math.max(0, Number(t.terbayar) || 0);
+          const sisa = Math.max(0, newTotal - terbayar);
+          const nextStatus: TransactionStatus =
+            sisa === 0 && newTotal > 0
+              ? 'Lunas'
+              : terbayar > 0 && sisa > 0
+                ? t.status === 'BON'
+                  ? 'BON'
+                  : 'DP'
+                : t.status === 'Lunas'
+                  ? 'Belum Lunas'
+                  : t.status;
           return {
             ...t,
             isoDate: tglISO,
             tgl: tglLabel,
             jenisLayanan,
             biayaJasa,
+            tindakanItems: cleanTindakan,
+            biayaTindakan: totalTindakan,
             resepItems: cleanItems,
             obatIds: cleanItems.map((k) => k.id),
             subtotal: newSubtotal,
-            total: Math.max(0, newSubtotal - diskon),
-            rincian: `Jasa ${jenisLayanan} ${formatRupiah(biayaJasa)}${resepText ? ' | Obat: ' + resepText : ''}`,
+            diskon,
+            total: newTotal,
+            terbayar,
+            sisa,
+            status: nextStatus,
+            rincian: rincianParts.join(' | '),
           };
         });
 
@@ -1059,31 +1245,105 @@ export function useClinicStore() {
     [canEditRM, db.obat, db.rm, showToast]
   );
 
-  // --- Cashier ---
+  // --- Cashier (Full / Split / DP / BON) ---
   const payTransaction = useCallback(
-    (id: number, diskonInput: number, metode: PaymentMethod) => {
+    (
+      id: number,
+      diskonInput: number,
+      options: {
+        mode: 'full' | 'split' | 'dp' | 'bon';
+        lines: Array<{ metode: SinglePaymentMethod; nominal: number; catatan?: string }>;
+        tanggalISO?: string;
+        markRemainingAsBon?: boolean;
+      }
+    ) => {
       const diskon = Math.max(0, Number(diskonInput) || 0);
+      const tglISO = options.tanggalISO || getTodayISO();
+      const tglLabel = formatISOToID(tglISO);
+      let statusLabel = 'diperbarui';
+
       setDb((prev) => ({
         ...prev,
         transaksi: prev.transaksi.map((t) => {
           if (t.id !== id) return t;
           const subtotal = t.subtotal != null ? t.subtotal : t.total + (t.diskon || 0);
+          const safeDiskon = Math.min(diskon, subtotal);
+          const netTotal = Math.max(0, subtotal - safeDiskon);
+          const existingEntries: PaymentEntry[] = Array.isArray(t.pembayaran)
+            ? t.pembayaran.filter((e) => Number(e.nominal) > 0)
+            : t.status === 'Lunas'
+              ? [
+                  {
+                    id: Date.now() - 1,
+                    tanggalISO: t.isoDate,
+                    tgl: t.tgl,
+                    metode:
+                      t.metode === 'Transfer' || t.metode === 'QRIS'
+                        ? t.metode
+                        : 'Tunai',
+                    nominal: t.total,
+                  },
+                ]
+              : [];
+
+          const cleanNewLines = options.lines
+            .filter((l) => Number(l.nominal) > 0)
+            .map((l, idx) => ({
+              id: Date.now() + idx,
+              tanggalISO: tglISO,
+              tgl: tglLabel,
+              metode: l.metode,
+              nominal: Math.round(Number(l.nominal) || 0),
+              catatan: (l.catatan || '').trim(),
+            }));
+
+          const nextEntries =
+            options.mode === 'bon' && cleanNewLines.length === 0
+              ? existingEntries
+              : [...existingEntries, ...cleanNewLines];
+
+          const rawPaid = nextEntries.reduce((s, e) => s + e.nominal, 0);
+          const terbayar = Math.min(rawPaid, netTotal);
+          const sisa = Math.max(0, netTotal - terbayar);
+
+          let nextStatus: TransactionStatus;
+          let nextMetode: PaymentMethod;
+
+          const uniqueMethods = Array.from(new Set(nextEntries.map((e) => e.metode)));
+
+          if (options.mode === 'bon' && sisa > 0) {
+            nextStatus = 'BON';
+            nextMetode = terbayar > 0 ? 'DP' : 'BON';
+            statusLabel = terbayar > 0 ? 'dicatat DP & sisa BON' : 'dicatat sebagai BON';
+          } else if (sisa === 0) {
+            nextStatus = 'Lunas';
+            nextMetode = uniqueMethods.length > 1 ? 'Split' : uniqueMethods[0] || 'Tunai';
+            statusLabel = uniqueMethods.length > 1 ? 'dilunasi (Split Payment)' : 'berhasil dilunasi';
+          } else if (terbayar > 0) {
+            nextStatus = options.markRemainingAsBon ? 'BON' : 'DP';
+            nextMetode = 'DP';
+            statusLabel = options.markRemainingAsBon
+              ? `dicatat DP (${formatRupiah(terbayar)}), sisa BON ${formatRupiah(sisa)}`
+              : `dicatat DP (${formatRupiah(terbayar)}), sisa ${formatRupiah(sisa)}`;
+          } else {
+            nextStatus = t.status;
+            nextMetode = t.metode;
+          }
+
           return {
             ...t,
             subtotal,
-            diskon: Math.min(diskon, subtotal),
-            total: Math.max(0, subtotal - diskon),
-            metode,
-            status: metode === 'BON' ? 'BON' : 'Lunas',
+            diskon: safeDiskon,
+            total: netTotal,
+            metode: nextMetode,
+            status: nextStatus,
+            pembayaran: nextEntries,
+            terbayar,
+            sisa,
           };
         }),
       }));
-      showToast(
-        metode === 'BON'
-          ? 'Transaksi dicatat sebagai BON.'
-          : 'Pembayaran berhasil dilunasi.',
-        'success'
-      );
+      showToast(`Pembayaran ${statusLabel}.`, 'success');
     },
     [showToast]
   );
@@ -1171,6 +1431,8 @@ export function useClinicStore() {
     saveMedicine,
     addMedicineStock,
     deleteMedicine,
+    saveProcedure,
+    deleteProcedure,
     saveExamination,
     updateMedicalRecord,
     completeFollowUp,

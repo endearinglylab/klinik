@@ -5,6 +5,7 @@ import {
   Patient,
   ReferralLetterData,
 } from '../types';
+import { formatVitalSignsLine } from '../utils';
 import { buildClinicInitials, formatLongDateID } from './penagihanPdf';
 
 const ROMAN_MONTHS = [
@@ -454,7 +455,19 @@ export function exportSuratRujukanPdf(
     ['Keluhan Utama', data.keluhanUtama.trim() || '-'],
     [
       'Tanda Vital',
-      `TD: ${data.tensi || '-'}  |  TB: ${data.tb ? `${data.tb} cm` : '-'}  |  BB: ${data.bb ? `${data.bb} kg` : '-'}`,
+      formatVitalSignsLine(
+        {
+          tensi: data.tensi,
+          tb: data.tb,
+          bb: data.bb,
+          suhu: data.suhu,
+          nadi: data.nadi,
+          rr: data.rr,
+          spo2: data.spo2,
+          skalaNyeri: data.skalaNyeri,
+        },
+        true
+      ),
     ],
     ['Diagnosa Sementara', data.diagnosaSementara.trim() || '-'],
     ['Terapi / Obat Sementara', data.terapiSementara.trim() || '-'],

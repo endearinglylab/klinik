@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { ClinicSettings, PenagihanLetterData, Transaction } from '../types';
-import { extractDesaName, formatRupiah } from '../utils';
+import { extractDesaName, formatRupiah, getTransactionPaymentSummary } from '../utils';
 
 const ROMAN_MONTHS = [
   'I',
@@ -147,7 +147,12 @@ export function exportPenagihanPdf(
   doc.setTextColor(...darkText);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
-  doc.text('SURAT PENAGIHAN PEMBAYARAN (BON)', pageWidth / 2, y, { align: 'center' });
+  doc.text(
+    `SURAT PENAGIHAN PEMBAYARAN (${data.transaction.status === 'DP' ? 'SISA DP' : 'BON'})`,
+    pageWidth / 2,
+    y,
+    { align: 'center' }
+  );
   y += 8;
 
   // Nomor surat & tanggal
@@ -232,7 +237,8 @@ export function exportPenagihanPdf(
   y += openingLines.length * 5 + 5;
 
   // Tabel rincian tagihan
-  const subtotal = t.subtotal != null ? t.subtotal : t.total + (t.diskon || 0);
+  const paySum = getTransactionPaymentSummary(t);
+  const subtotal = paySum.subtotal;
   const colNotaW = 28;
   const colTglW = 26;
   const colJumlahW = 36;
@@ -268,7 +274,7 @@ export function exportPenagihanPdf(
   doc.text(formatRupiah(subtotal), pageWidth - marginX - 3, y + 6, { align: 'right' });
   y += rowH;
 
-  // Ringkasan subtotal / diskon / total BON
+  // Ringkasan subtotal / diskon / DP / total sisa
   const summaryLabelX = marginX + colNotaW + colTglW + colRincianW - 3;
   const summaryValX = pageWidth - marginX - 3;
   const addSummaryRow = (
@@ -292,16 +298,27 @@ export function exportPenagihanPdf(
   };
 
   addSummaryRow('Subtotal Tagihan', formatRupiah(subtotal));
-  if (t.diskon > 0) {
-    addSummaryRow('Diskon / Potongan', `- ${formatRupiah(t.diskon)}`, {
+  if (paySum.diskon > 0) {
+    addSummaryRow('Diskon / Potongan', `- ${formatRupiah(paySum.diskon)}`, {
       color: [180, 83, 9],
     });
   }
-  addSummaryRow('TOTAL TAGIHAN BON (YANG HARUS DIBAYAR)', formatRupiah(t.total), {
-    bold: true,
-    highlight: true,
-    color: [185, 28, 28],
-  });
+  if (paySum.terbayar > 0) {
+    addSummaryRow('Sudah Dibayar (DP / Cicilan)', `- ${formatRupiah(paySum.terbayar)}`, {
+      color: [27, 107, 74],
+    });
+  }
+  addSummaryRow(
+    paySum.terbayar > 0
+      ? 'SISA TAGIHAN (YANG HARUS DIBAYAR)'
+      : 'TOTAL TAGIHAN BON (YANG HARUS DIBAYAR)',
+    formatRupiah(paySum.terbayar > 0 ? paySum.sisa : paySum.total),
+    {
+      bold: true,
+      highlight: true,
+      color: [185, 28, 28],
+    }
+  );
 
   y += 7;
   ensureSpace(45);
@@ -319,7 +336,11 @@ export function exportPenagihanPdf(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(...mutedText);
-  doc.text('Status Saat Ini: BON (Belum Lunas)', marginX + 4, y + 11);
+  doc.text(
+    `Status Saat Ini: ${t.status}${paySum.terbayar > 0 ? ` (DP ${formatRupiah(paySum.terbayar)}, sisa ${formatRupiah(paySum.sisa)})` : ' (Belum Lunas)'}`,
+    marginX + 4,
+    y + 11
+  );
   y += 20;
 
   // Catatan pembayaran

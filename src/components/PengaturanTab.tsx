@@ -27,6 +27,7 @@ import {
   formatISOToID,
   formatRupiah,
   getTodayISO,
+  getTransactionPaymentSummary,
   toTitleCase,
 } from '../utils';
 import { ConfirmModal, Modal } from './Modal';
@@ -168,23 +169,26 @@ export function PengaturanTab({
   const today = getTodayISO();
   const omzetHari = useMemo(
     () =>
-      db.transaksi
-        .filter((t) => t.isoDate === today && t.status === 'Lunas')
-        .reduce((s, t) => s + t.total, 0),
+      db.transaksi.reduce((sum, t) => {
+        const pay = getTransactionPaymentSummary(t);
+        if (pay.entries.length > 0) {
+          return (
+            sum +
+            pay.entries
+              .filter((e) => (e.tanggalISO || t.isoDate) === today)
+              .reduce((s, e) => s + e.nominal, 0)
+          );
+        }
+        return t.isoDate === today ? sum + pay.terbayar : sum;
+      }, 0),
     [db.transaksi, today]
   );
   const omzetTotal = useMemo(
-    () =>
-      db.transaksi
-        .filter((t) => t.status === 'Lunas')
-        .reduce((s, t) => s + t.total, 0),
+    () => db.transaksi.reduce((s, t) => s + getTransactionPaymentSummary(t).terbayar, 0),
     [db.transaksi]
   );
   const totalBon = useMemo(
-    () =>
-      db.transaksi
-        .filter((t) => t.status !== 'Lunas')
-        .reduce((s, t) => s + t.total, 0),
+    () => db.transaksi.reduce((s, t) => s + getTransactionPaymentSummary(t).sisa, 0),
     [db.transaksi]
   );
 

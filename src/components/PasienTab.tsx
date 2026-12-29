@@ -31,6 +31,7 @@ import {
   extractDesaName,
   formatRegionName,
   formatRupiah,
+  formatVitalSignsLine,
   getRecordCostSummary,
   getTodayISO,
   toTitleCase,
@@ -258,7 +259,7 @@ export function PasienTab({
     setShTensi(latestRM?.tensi || '120/80 mmHg');
     setShTB(latestRM?.tb || '');
     setShBB(latestRM?.bb || '');
-    setShNadi('80');
+    setShNadi(latestRM?.nadi || '80');
     setShButaWarna('Tidak');
     setShKesimpulan('SEHAT');
     setShCatatan('');
@@ -338,6 +339,7 @@ export function PasienTab({
 
   const buildReferralData = (): ReferralLetterData | null => {
     if (!referralTarget) return null;
+    const latestRM = records.find((r) => r.noRM === referralTarget.noRM);
     return {
       nomorSurat:
         rjNomor.trim() ||
@@ -350,6 +352,11 @@ export function PasienTab({
       tensi: rjTensi,
       tb: rjTB,
       bb: rjBB,
+      suhu: latestRM?.suhu,
+      nadi: latestRM?.nadi,
+      rr: latestRM?.rr,
+      spo2: latestRM?.spo2,
+      skalaNyeri: latestRM?.skalaNyeri,
       diagnosaSementara: rjDiagnosa,
       terapiSementara: rjTerapi,
       namaDokter: rjDokter.trim() || 'dr. Pemeriksa',
@@ -1185,8 +1192,14 @@ export function PasienTab({
                           </div>
                           <div>
                             <span className="font-semibold text-slate-700 dark:text-slate-300">Vital:</span>{' '}
-                            TD {latestRecord.tensi || '-'} · TB {latestRecord.tb || '-'} · BB {latestRecord.bb || '-'}
+                            {formatVitalSignsLine(latestRecord, true)}
                           </div>
+                          {latestRecord.tindakanText && (
+                            <div>
+                              <span className="font-semibold text-slate-700 dark:text-slate-300">Tindakan:</span>{' '}
+                              {latestRecord.tindakanText}
+                            </div>
+                          )}
                           <div>
                             <span className="font-semibold text-slate-700 dark:text-slate-300">Resep:</span>{' '}
                             {latestRecord.resepText || '-'}
@@ -1197,7 +1210,13 @@ export function PasienTab({
                               {formatRupiah(latestCost.total)}
                             </span>{' '}
                             <span className="text-slate-400">
-                              ({latestCost.jenisLayanan}{latestCost.status ? ` · ${latestCost.status}` : ''})
+                              ({latestCost.jenisLayanan}
+                              {latestCost.biayaTindakan > 0 ? ' + Tindakan' : ''}
+                              {latestCost.status ? ` · ${latestCost.status}` : ''}
+                              {latestCost.sisa && latestCost.sisa > 0 && latestCost.terbayar && latestCost.terbayar > 0
+                                ? `, sisa ${formatRupiah(latestCost.sisa)}`
+                                : ''}
+                              )
                             </span>
                           </div>
                         </div>
@@ -1443,12 +1462,16 @@ export function PasienTab({
                     <strong>Keluhan (S):</strong> {r.s ? r.s.replace(/\n/g, ' ') : '-'}
                   </div>
                   <div className="text-slate-600 dark:text-slate-300">
-                    <strong>Tanda Vital:</strong> TD {r.tensi || '-'} · TB {r.tb || '-'} cm · BB{' '}
-                    {r.bb || '-'} kg
+                    <strong>Tanda Vital:</strong> {formatVitalSignsLine(r, true)}
                   </div>
                   {r.labRingkas && (
                     <div className="text-slate-600 dark:text-slate-300">
                       <strong>Lab:</strong> {r.labRingkas}
+                    </div>
+                  )}
+                  {r.tindakanText && (
+                    <div className="text-slate-600 dark:text-slate-300">
+                      <strong>Tindakan:</strong> {r.tindakanText}
                     </div>
                   )}
                   {r.p && (
@@ -1462,12 +1485,16 @@ export function PasienTab({
                   <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-slate-200 pt-1.5 text-slate-700 dark:border-slate-800 dark:text-slate-200 tabular-nums">
                     <span>
                       <strong>Biaya:</strong> Jasa {cost.jenisLayanan} ({formatRupiah(cost.biayaJasa)})
+                      {cost.biayaTindakan > 0 ? ` + Tindakan ${formatRupiah(cost.biayaTindakan)}` : ''}
                       {cost.biayaObat > 0 ? ` + Obat ${formatRupiah(cost.biayaObat)}` : ''}
                       {cost.diskon > 0 ? ` - Diskon ${formatRupiah(cost.diskon)}` : ''}
                     </span>
                     <span className="font-mono font-bold text-[#1b6b4a] dark:text-emerald-400">
                       {formatRupiah(cost.total)}
                       {cost.status ? ` (${cost.status})` : ''}
+                      {cost.sisa && cost.sisa > 0 && cost.terbayar && cost.terbayar > 0
+                        ? ` · Sisa ${formatRupiah(cost.sisa)}`
+                        : ''}
                     </span>
                   </div>
                 </div>

@@ -27,6 +27,7 @@ import {
   formatISOToID,
   formatRupiah,
   getTodayISO,
+  getTransactionPaymentSummary,
   waFormat,
 } from '../utils';
 import { ConfirmModal, Modal } from './Modal';
@@ -142,9 +143,18 @@ export function DashboardTab({
 
   const todayRevenue = useMemo(
     () =>
-      transactions
-        .filter((t) => t.isoDate === today && t.status === 'Lunas')
-        .reduce((sum, t) => sum + t.total, 0),
+      transactions.reduce((sum, t) => {
+        const pay = getTransactionPaymentSummary(t);
+        if (pay.entries.length > 0) {
+          return (
+            sum +
+            pay.entries
+              .filter((e) => (e.tanggalISO || t.isoDate) === today)
+              .reduce((s, e) => s + e.nominal, 0)
+          );
+        }
+        return t.isoDate === today ? sum + pay.terbayar : sum;
+      }, 0),
     [transactions, today]
   );
 

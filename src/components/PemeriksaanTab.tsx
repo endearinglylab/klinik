@@ -23,14 +23,18 @@ import {
   PrescriptionItem,
   PrescriptionPrintData,
   PrintPayload,
+  ProcedureItem,
+  ProcedureRecordItem,
   QueueItem,
   ServiceFeeType,
   StaffUser,
 } from '../types';
 import {
   SERVICE_FEE_PRESETS,
+  calculateBMI,
   formatISOToID,
   formatRupiah,
+  formatVitalSignsLine,
   getTodayISO,
   inferServiceFeeType,
 } from '../utils';
@@ -46,6 +50,7 @@ interface PemeriksaanTabProps {
   queue: QueueItem[];
   patients: Patient[];
   medicines: Medicine[];
+  procedures: ProcedureItem[];
   records: MedicalRecord[];
   icdList: ICD10Item[];
   canEditRM: boolean;
@@ -54,12 +59,25 @@ interface PemeriksaanTabProps {
   onConsumeInitialQueueId: () => void;
   onSaveICD10: (item: ICD10Item, originalKode?: string) => boolean;
   onDeleteICD10: (kode: string) => boolean;
+  onSaveProcedure: (payload: {
+    id?: number;
+    kode?: string;
+    nama: string;
+    kategori: string;
+    harga: number;
+    keterangan?: string;
+  }) => { ok: boolean; item?: ProcedureItem };
   onSaveExamination: (payload: {
     queueId: number;
     isoDate: string;
     tensi: string;
     tb: string;
     bb: string;
+    suhu?: string;
+    nadi?: string;
+    rr?: string;
+    spo2?: string;
+    skalaNyeri?: string;
     s: string;
     o: string;
     a: string;
@@ -67,6 +85,7 @@ interface PemeriksaanTabProps {
     labRingkas: string;
     jenisLayanan?: ServiceFeeType;
     biayaJasa: number;
+    tindakanItems?: ProcedureRecordItem[];
     resepItems: PrescriptionItem[];
     followUpDateISO?: string;
     followUpNote?: string;
@@ -77,6 +96,11 @@ interface PemeriksaanTabProps {
     tensi: string;
     tb: string;
     bb: string;
+    suhu?: string;
+    nadi?: string;
+    rr?: string;
+    spo2?: string;
+    skalaNyeri?: string;
     s: string;
     o: string;
     a: string;
@@ -84,6 +108,7 @@ interface PemeriksaanTabProps {
     labRingkas: string;
     jenisLayanan?: ServiceFeeType;
     biayaJasa: number;
+    tindakanItems?: ProcedureRecordItem[];
     resepItems: PrescriptionItem[];
     resepText: string;
     followUpDateISO?: string;
@@ -115,6 +140,7 @@ export function PemeriksaanTab({
   queue,
   patients,
   medicines,
+  procedures,
   records,
   icdList,
   canEditRM,
@@ -123,6 +149,7 @@ export function PemeriksaanTab({
   onConsumeInitialQueueId,
   onSaveICD10,
   onDeleteICD10,
+  onSaveProcedure,
   onSaveExamination,
   onUpdateMedicalRecord,
   onPrint,
@@ -138,6 +165,11 @@ export function PemeriksaanTab({
   const [tensi, setTensi] = useState('');
   const [tb, setTb] = useState('');
   const [bb, setBb] = useState('');
+  const [suhu, setSuhu] = useState('');
+  const [nadi, setNadi] = useState('');
+  const [rr, setRr] = useState('');
+  const [spo2, setSpo2] = useState('');
+  const [skalaNyeri, setSkalaNyeri] = useState('');
   const [subj, setSubj] = useState('');
   const [obj, setObj] = useState('');
   const [assess, setAssess] = useState('');
@@ -147,6 +179,16 @@ export function PemeriksaanTab({
   const [biayaJasa, setBiayaJasa] = useState(SERVICE_FEE_PRESETS.Reguler);
   const [followUpDateISO, setFollowUpDateISO] = useState('');
   const [followUpNote, setFollowUpNote] = useState('');
+
+  // Tindakan / Cek Cepat cart
+  const [selectedProcId, setSelectedProcId] = useState('');
+  const [procQty, setProcQty] = useState(1);
+  const [procCatatan, setProcCatatan] = useState('');
+  const [procCart, setProcCart] = useState<ProcedureRecordItem[]>([]);
+  const [customProcOpen, setCustomProcOpen] = useState(false);
+  const [customProcNama, setCustomProcNama] = useState('');
+  const [customProcHarga, setCustomProcHarga] = useState(25000);
+  const [customProcSaveCatalog, setCustomProcSaveCatalog] = useState(true);
 
   // ICD-10 searchable combobox
   const [selectedICDCode, setSelectedICDCode] = useState(icdList[0]?.kode || '');
@@ -183,6 +225,11 @@ export function PemeriksaanTab({
   const [editTensi, setEditTensi] = useState('');
   const [editTB, setEditTB] = useState('');
   const [editBB, setEditBB] = useState('');
+  const [editSuhu, setEditSuhu] = useState('');
+  const [editNadi, setEditNadi] = useState('');
+  const [editRR, setEditRR] = useState('');
+  const [editSpO2, setEditSpO2] = useState('');
+  const [editSkalaNyeri, setEditSkalaNyeri] = useState('');
   const [editS, setEditS] = useState('');
   const [editO, setEditO] = useState('');
   const [editA, setEditA] = useState('');
@@ -190,6 +237,9 @@ export function PemeriksaanTab({
   const [editLab, setEditLab] = useState('');
   const [editJenisLayanan, setEditJenisLayanan] = useState<ServiceFeeType>('Reguler');
   const [editBiayaJasa, setEditBiayaJasa] = useState(SERVICE_FEE_PRESETS.Reguler);
+  const [editProcCart, setEditProcCart] = useState<ProcedureRecordItem[]>([]);
+  const [editProcId, setEditProcId] = useState('');
+  const [editProcQty, setEditProcQty] = useState(1);
   const [editCart, setEditCart] = useState<PrescriptionItem[]>([]);
   const [editResepText, setEditResepText] = useState('');
   const [editMedId, setEditMedId] = useState('');
@@ -418,6 +468,84 @@ export function PemeriksaanTab({
         : '';
 
   const cartTotal = useMemo(() => cart.reduce((s, k) => s + k.sub, 0), [cart]);
+  const procTotal = useMemo(() => procCart.reduce((s, t) => s + t.sub, 0), [procCart]);
+  const liveBMI = useMemo(() => calculateBMI(tb, bb), [tb, bb]);
+  const editLiveBMI = useMemo(() => calculateBMI(editTB, editBB), [editTB, editBB]);
+
+  const effectiveProcId =
+    selectedProcId && procedures.some((p) => String(p.id) === selectedProcId)
+      ? selectedProcId
+      : procedures[0]
+        ? String(procedures[0].id)
+        : '';
+
+  const handleAddProcedureToCart = () => {
+    const proc = procedures.find((p) => String(p.id) === effectiveProcId);
+    if (!proc) {
+      onNotify('Pilih tindakan terlebih dahulu.', 'error');
+      return;
+    }
+    const qty = Math.max(1, Math.floor(Number(procQty) || 1));
+    const catatan = procCatatan.trim();
+    setProcCart((prev) => {
+      const idx = prev.findIndex((x) => x.id === proc.id && (x.catatan || '') === catatan);
+      if (idx >= 0) {
+        return prev.map((x, i) =>
+          i === idx
+            ? { ...x, qty: x.qty + qty, sub: (x.qty + qty) * x.harga }
+            : x
+        );
+      }
+      return [
+        ...prev,
+        {
+          id: proc.id,
+          kode: proc.kode,
+          nama: proc.nama,
+          kategori: proc.kategori,
+          harga: proc.harga,
+          qty,
+          catatan,
+          sub: proc.harga * qty,
+        },
+      ];
+    });
+    setProcQty(1);
+    setProcCatatan('');
+  };
+
+  const handleAddCustomProcedure = () => {
+    const nama = customProcNama.trim();
+    if (!nama) {
+      onNotify('Nama tindakan manual wajib diisi.', 'error');
+      return;
+    }
+    const harga = Math.max(0, Number(customProcHarga) || 0);
+    let id = Date.now();
+    let kode = 'MANUAL';
+    let kategori = 'Tindakan Medis';
+    if (customProcSaveCatalog && canEditRM) {
+      const res = onSaveProcedure({
+        nama,
+        kategori: 'Cek Lab Cepat',
+        harga,
+      });
+      if (res.ok && res.item) {
+        id = res.item.id;
+        kode = res.item.kode;
+        kategori = res.item.kategori;
+      }
+    }
+    setProcCart((prev) => [
+      ...prev,
+      { id, kode, nama, kategori, harga, qty: 1, catatan: procCatatan.trim(), sub: harga },
+    ]);
+    setCustomProcNama('');
+    setCustomProcHarga(25000);
+    setProcCatatan('');
+    setCustomProcOpen(false);
+    onNotify(`Tindakan "${nama}" ditambahkan ke pemeriksaan.`, 'info');
+  };
 
   const handleSelectQueue = (val: string) => {
     setSelectedQueueId(val);
@@ -609,6 +737,11 @@ export function PemeriksaanTab({
       tensi,
       tb,
       bb,
+      suhu,
+      nadi,
+      rr,
+      spo2,
+      skalaNyeri,
       s: subj,
       o: obj,
       a: assess,
@@ -616,6 +749,7 @@ export function PemeriksaanTab({
       labRingkas,
       jenisLayanan,
       biayaJasa,
+      tindakanItems: procCart,
       resepItems: cart,
       followUpDateISO,
       followUpNote,
@@ -626,11 +760,17 @@ export function PemeriksaanTab({
       setTensi('');
       setTb('');
       setBb('');
+      setSuhu('');
+      setNadi('');
+      setRr('');
+      setSpo2('');
+      setSkalaNyeri('');
       setSubj('');
       setObj('');
       setAssess('');
       setPlan('');
       setLabs({});
+      setProcCart([]);
       setCart([]);
       setJenisLayanan('Reguler');
       setBiayaJasa(SERVICE_FEE_PRESETS.Reguler);
@@ -646,6 +786,11 @@ export function PemeriksaanTab({
     setEditTensi(r.tensi || '');
     setEditTB(r.tb || '');
     setEditBB(r.bb || '');
+    setEditSuhu(r.suhu || '');
+    setEditNadi(r.nadi || '');
+    setEditRR(r.rr || '');
+    setEditSpO2(r.spo2 || '');
+    setEditSkalaNyeri(r.skalaNyeri || '');
     setEditS(r.s || '');
     setEditO(r.o || '');
     setEditA(r.a || '');
@@ -654,6 +799,9 @@ export function PemeriksaanTab({
     const initialFee = r.biayaJasa != null ? r.biayaJasa : SERVICE_FEE_PRESETS.Reguler;
     setEditBiayaJasa(initialFee);
     setEditJenisLayanan(inferServiceFeeType(initialFee, r.jenisLayanan));
+    setEditProcCart(Array.isArray(r.tindakanItems) ? r.tindakanItems.map((t) => ({ ...t })) : []);
+    setEditProcId(procedures[0] ? String(procedures[0].id) : '');
+    setEditProcQty(1);
     setEditCart(Array.isArray(r.resepItems) ? r.resepItems.map((k) => ({ ...k })) : []);
     setEditResepText(r.resepText || '');
     setEditMedId(medicines[0] ? String(medicines[0].id) : '');
@@ -706,6 +854,36 @@ export function PemeriksaanTab({
     setEditResepText(syncEditText(next));
   };
 
+  const handleAddProcToEditRM = () => {
+    const proc = procedures.find((p) => String(p.id) === editProcId);
+    if (!proc) {
+      onNotify('Pilih tindakan terlebih dahulu.', 'error');
+      return;
+    }
+    const qty = Math.max(1, Math.floor(Number(editProcQty) || 1));
+    setEditProcCart((prev) => {
+      const idx = prev.findIndex((x) => x.id === proc.id);
+      if (idx >= 0) {
+        return prev.map((x, i) =>
+          i === idx ? { ...x, qty: x.qty + qty, sub: (x.qty + qty) * x.harga } : x
+        );
+      }
+      return [
+        ...prev,
+        {
+          id: proc.id,
+          kode: proc.kode,
+          nama: proc.nama,
+          kategori: proc.kategori,
+          harga: proc.harga,
+          qty,
+          sub: proc.harga * qty,
+        },
+      ];
+    });
+    setEditProcQty(1);
+  };
+
   const handleSaveEditRM = () => {
     if (!editingRM) return;
     const ok = onUpdateMedicalRecord({
@@ -714,6 +892,11 @@ export function PemeriksaanTab({
       tensi: editTensi,
       tb: editTB,
       bb: editBB,
+      suhu: editSuhu,
+      nadi: editNadi,
+      rr: editRR,
+      spo2: editSpO2,
+      skalaNyeri: editSkalaNyeri,
       s: editS,
       o: editO,
       a: editA,
@@ -721,6 +904,7 @@ export function PemeriksaanTab({
       labRingkas: editLab,
       jenisLayanan: editJenisLayanan,
       biayaJasa: editBiayaJasa,
+      tindakanItems: editProcCart,
       resepItems: editCart,
       resepText: editResepText,
       followUpDateISO: editFollowUpDate,
@@ -857,46 +1041,145 @@ export function PemeriksaanTab({
           </div>
         )}
 
-        {/* Tanda Vital */}
-        <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-3">
-          <div>
-            <label htmlFor="rmTensi" className={labelCls}>
-              Tensi (TD)
-            </label>
-            <input
-              id="rmTensi"
-              type="text"
-              value={tensi}
-              onChange={(e) => setTensi(e.target.value)}
-              placeholder="120/80 mmHg"
-              className={inputCls}
-            />
+        {/* Tanda-Tanda Vital (TTV Lengkap) */}
+        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-xs font-bold uppercase tracking-wide text-slate-700 dark:text-slate-300">
+              Tanda-Tanda Vital (TTV) &amp; Antropometri
+            </h3>
+            {liveBMI && (
+              <span className="text-xs font-semibold text-[#1b6b4a] dark:text-emerald-400 tabular-nums">
+                IMT: {liveBMI.formatted} kg/m² ({liveBMI.category})
+              </span>
+            )}
           </div>
-          <div>
-            <label htmlFor="rmTB" className={labelCls}>
-              Tinggi Badan (cm)
-            </label>
-            <input
-              id="rmTB"
-              type="text"
-              value={tb}
-              onChange={(e) => setTb(e.target.value)}
-              placeholder="165"
-              className={`${inputCls} tabular-nums`}
-            />
-          </div>
-          <div>
-            <label htmlFor="rmBB" className={labelCls}>
-              Berat Badan (kg)
-            </label>
-            <input
-              id="rmBB"
-              type="text"
-              value={bb}
-              onChange={(e) => setBb(e.target.value)}
-              placeholder="60"
-              className={`${inputCls} tabular-nums`}
-            />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div>
+              <label htmlFor="rmTensi" className={labelCls}>
+                Tekanan Darah (TD)
+              </label>
+              <input
+                id="rmTensi"
+                type="text"
+                value={tensi}
+                onChange={(e) => setTensi(e.target.value)}
+                placeholder="120/80 mmHg"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label htmlFor="rmNadi" className={labelCls}>
+                Nadi (x/menit)
+              </label>
+              <input
+                id="rmNadi"
+                type="text"
+                inputMode="numeric"
+                value={nadi}
+                onChange={(e) => setNadi(e.target.value)}
+                placeholder="80"
+                className={`${inputCls} tabular-nums`}
+              />
+            </div>
+            <div>
+              <label htmlFor="rmSuhu" className={labelCls}>
+                Suhu (°C)
+              </label>
+              <input
+                id="rmSuhu"
+                type="text"
+                inputMode="decimal"
+                value={suhu}
+                onChange={(e) => setSuhu(e.target.value)}
+                placeholder="36.6"
+                className={`${inputCls} tabular-nums`}
+              />
+            </div>
+            <div>
+              <label htmlFor="rmRR" className={labelCls}>
+                Napas / RR (x/menit)
+              </label>
+              <input
+                id="rmRR"
+                type="text"
+                inputMode="numeric"
+                value={rr}
+                onChange={(e) => setRr(e.target.value)}
+                placeholder="18"
+                className={`${inputCls} tabular-nums`}
+              />
+            </div>
+            <div>
+              <label htmlFor="rmSpO2" className={labelCls}>
+                SpO₂ (%)
+              </label>
+              <input
+                id="rmSpO2"
+                type="text"
+                inputMode="numeric"
+                value={spo2}
+                onChange={(e) => setSpo2(e.target.value)}
+                placeholder="98"
+                className={`${inputCls} tabular-nums`}
+              />
+            </div>
+            <div>
+              <label htmlFor="rmTB" className={labelCls}>
+                Tinggi Badan (cm)
+              </label>
+              <input
+                id="rmTB"
+                type="text"
+                inputMode="decimal"
+                value={tb}
+                onChange={(e) => setTb(e.target.value)}
+                placeholder="165"
+                className={`${inputCls} tabular-nums`}
+              />
+            </div>
+            <div>
+              <label htmlFor="rmBB" className={labelCls}>
+                Berat Badan (kg)
+              </label>
+              <input
+                id="rmBB"
+                type="text"
+                inputMode="decimal"
+                value={bb}
+                onChange={(e) => setBb(e.target.value)}
+                placeholder="60"
+                className={`${inputCls} tabular-nums`}
+              />
+            </div>
+            <div>
+              <label htmlFor="rmNyeri" className={labelCls}>
+                Skala Nyeri (0–10)
+              </label>
+              <select
+                id="rmNyeri"
+                value={skalaNyeri}
+                onChange={(e) => setSkalaNyeri(e.target.value)}
+                className={inputCls}
+              >
+                <option value="">—</option>
+                <option value="0">0 - Tidak Nyeri</option>
+                {[1, 2, 3].map((n) => (
+                  <option key={n} value={String(n)}>
+                    {n} - Ringan
+                  </option>
+                ))}
+                {[4, 5, 6].map((n) => (
+                  <option key={n} value={String(n)}>
+                    {n} - Sedang
+                  </option>
+                ))}
+                {[7, 8, 9, 10].map((n) => (
+                  <option key={n} value={String(n)}>
+                    {n} - Berat
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
@@ -1266,6 +1549,164 @@ export function PemeriksaanTab({
           </div>
         </div>
 
+        {/* Tindakan / Cek Lab Cepat */}
+        <div className="mt-5">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+              Tindakan / Cek Cepat (Opsional)
+            </h3>
+            <button
+              type="button"
+              onClick={() => setCustomProcOpen((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#1b6b4a] hover:underline dark:text-emerald-400"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {customProcOpen ? 'Tutup Input Manual' : 'Tambah Tindakan Manual'}
+            </button>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50 space-y-3">
+            {customProcOpen && (
+              <div className="grid grid-cols-1 gap-2.5 rounded-lg border border-dashed border-emerald-300 bg-white p-3 sm:grid-cols-12 sm:items-end dark:border-emerald-800 dark:bg-slate-900">
+                <div className="sm:col-span-5">
+                  <label className={labelCls}>Nama Tindakan Baru</label>
+                  <input
+                    type="text"
+                    value={customProcNama}
+                    onChange={(e) => setCustomProcNama(e.target.value)}
+                    placeholder="Contoh: Cek Hemoglobin / Trigliserida"
+                    className={inputCls}
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className={labelCls}>Tarif (Rp)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={customProcHarga}
+                    onChange={(e) => setCustomProcHarga(Math.max(0, Number(e.target.value) || 0))}
+                    className={`${inputCls} font-mono tabular-nums`}
+                  />
+                </div>
+                <div className="sm:col-span-2 flex items-center pb-2">
+                  {canEditRM && (
+                    <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={customProcSaveCatalog}
+                        onChange={(e) => setCustomProcSaveCatalog(e.target.checked)}
+                        className="rounded accent-[#1b6b4a]"
+                      />
+                      Simpan katalog
+                    </label>
+                  )}
+                </div>
+                <div className="sm:col-span-2">
+                  <button
+                    type="button"
+                    onClick={handleAddCustomProcedure}
+                    className="h-[38px] w-full rounded-lg bg-[#1b6b4a] px-3 text-xs font-semibold text-white hover:bg-[#0f4c35]"
+                  >
+                    + Pakai
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
+              <div className="md:col-span-5">
+                <label htmlFor="rmProcSelect" className={labelCls}>
+                  Pilih dari Katalog Tindakan
+                </label>
+                <select
+                  id="rmProcSelect"
+                  value={effectiveProcId}
+                  onChange={(e) => setSelectedProcId(e.target.value)}
+                  className={inputCls}
+                >
+                  {procedures.length === 0 ? (
+                    <option value="">-- Katalog tindakan kosong --</option>
+                  ) : (
+                    procedures.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nama} ({p.kategori} — {formatRupiah(p.harga)})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+              <div className="md:col-span-2">
+                <label htmlFor="rmProcQty" className={labelCls}>
+                  Qty
+                </label>
+                <input
+                  id="rmProcQty"
+                  type="number"
+                  min={1}
+                  value={procQty}
+                  onChange={(e) => setProcQty(Math.max(1, Number(e.target.value) || 1))}
+                  className={`${inputCls} tabular-nums`}
+                />
+              </div>
+              <div className="md:col-span-3">
+                <label htmlFor="rmProcNote" className={labelCls}>
+                  Catatan / Hasil Singkat
+                </label>
+                <input
+                  id="rmProcNote"
+                  type="text"
+                  value={procCatatan}
+                  onChange={(e) => setProcCatatan(e.target.value)}
+                  placeholder="Contoh: AU 6.2 / GDS 110"
+                  className={inputCls}
+                />
+              </div>
+              <div className="md:col-span-2">
+                <button
+                  type="button"
+                  onClick={handleAddProcedureToCart}
+                  className="flex h-[38px] w-full items-center justify-center gap-1 rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-700 whitespace-nowrap shrink-0"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Tambah
+                </button>
+              </div>
+            </div>
+
+            <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
+              {procCart.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Belum ada tindakan tambahan (cek asam urat, gula darah, nebulizer, dll).
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {procCart.map((t, idx) => (
+                    <div
+                      key={`${t.id}-${idx}`}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900"
+                    >
+                      <span>
+                        <strong>{t.nama}</strong> ×{t.qty}
+                        {t.catatan ? ` (${t.catatan})` : ''} —{' '}
+                        <strong className="font-mono tabular-nums">
+                          {formatRupiah(t.sub)}
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setProcCart((prev) => prev.filter((_, i) => i !== idx))}
+                        aria-label={`Hapus ${t.nama}`}
+                        className="rounded p-1 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
         {/* Resep Obat / Herbal */}
         <div className="mt-5">
           <h3 className="mb-2.5 font-display text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -1468,11 +1909,14 @@ export function PemeriksaanTab({
             </div>
             <div className="md:col-span-3 pb-2 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
               <div>Jasa {jenisLayanan}: <strong className="font-mono">{formatRupiah(biayaJasa)}</strong></div>
+              {procTotal > 0 && (
+                <div>Tindakan: <strong className="font-mono">{formatRupiah(procTotal)}</strong></div>
+              )}
               <div>Obat/Herbal: <strong className="font-mono">{formatRupiah(cartTotal)}</strong></div>
               <div className="mt-1">
                 Estimasi Kasir:{' '}
                 <strong className="font-mono text-sm text-[#1b6b4a] dark:text-emerald-400">
-                  {formatRupiah(biayaJasa + cartTotal)}
+                  {formatRupiah(biayaJasa + procTotal + cartTotal)}
                 </strong>
               </div>
             </div>
@@ -1534,9 +1978,7 @@ export function PemeriksaanTab({
                       </div>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300">
-                      <div>
-                        TD: {r.tensi || '-'} · TB: {r.tb || '-'} · BB: {r.bb || '-'}
-                      </div>
+                      <div>{formatVitalSignsLine(r)}</div>
                       {r.labRingkas && (
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">
                           Lab: {r.labRingkas}
@@ -1547,6 +1989,11 @@ export function PemeriksaanTab({
                       {r.a || '-'}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 max-w-[240px]">
+                      {r.tindakanText && (
+                        <div className="mb-0.5 text-[11px] text-amber-700 dark:text-amber-400">
+                          <strong>Tindakan:</strong> {r.tindakanText}
+                        </div>
+                      )}
                       <div>{r.resepText || '-'}</div>
                       {r.followUpDateISO && !r.followUpDone && (
                         <div className="mt-0.5 text-[11px] font-medium text-[#1b6b4a] dark:text-emerald-400 tabular-nums">
@@ -1755,7 +2202,7 @@ export function PemeriksaanTab({
         }
       >
         <div className="space-y-3.5">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div>
               <label htmlFor="editRMTgl" className={labelCls}>
                 Tanggal
@@ -1782,6 +2229,54 @@ export function PemeriksaanTab({
               />
             </div>
             <div>
+              <label htmlFor="editRMNadi" className={labelCls}>
+                Nadi (x/m)
+              </label>
+              <input
+                id="editRMNadi"
+                type="text"
+                value={editNadi}
+                onChange={(e) => setEditNadi(e.target.value)}
+                className={`${inputCls} tabular-nums`}
+              />
+            </div>
+            <div>
+              <label htmlFor="editRMSuhu" className={labelCls}>
+                Suhu (°C)
+              </label>
+              <input
+                id="editRMSuhu"
+                type="text"
+                value={editSuhu}
+                onChange={(e) => setEditSuhu(e.target.value)}
+                className={`${inputCls} tabular-nums`}
+              />
+            </div>
+            <div>
+              <label htmlFor="editRMRR" className={labelCls}>
+                Napas / RR (x/m)
+              </label>
+              <input
+                id="editRMRR"
+                type="text"
+                value={editRR}
+                onChange={(e) => setEditRR(e.target.value)}
+                className={`${inputCls} tabular-nums`}
+              />
+            </div>
+            <div>
+              <label htmlFor="editRMSpO2" className={labelCls}>
+                SpO₂ (%)
+              </label>
+              <input
+                id="editRMSpO2"
+                type="text"
+                value={editSpO2}
+                onChange={(e) => setEditSpO2(e.target.value)}
+                className={`${inputCls} tabular-nums`}
+              />
+            </div>
+            <div>
               <label htmlFor="editRMTB" className={labelCls}>
                 TB (cm)
               </label>
@@ -1805,6 +2300,24 @@ export function PemeriksaanTab({
                 className={`${inputCls} tabular-nums`}
               />
             </div>
+            <div>
+              <label htmlFor="editRMNyeri" className={labelCls}>
+                Skala Nyeri (0–10)
+              </label>
+              <input
+                id="editRMNyeri"
+                type="text"
+                value={editSkalaNyeri}
+                onChange={(e) => setEditSkalaNyeri(e.target.value)}
+                placeholder="0-10"
+                className={`${inputCls} tabular-nums`}
+              />
+            </div>
+            {editLiveBMI && (
+              <div className="col-span-2 flex items-end pb-2 text-xs font-semibold text-[#1b6b4a] dark:text-emerald-400 tabular-nums">
+                IMT: {editLiveBMI.formatted} kg/m² ({editLiveBMI.category})
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1921,6 +2434,75 @@ export function PemeriksaanTab({
               <p className="pb-1 text-xs text-slate-500 dark:text-slate-400">
                 Perubahan biaya jasa atau obat otomatis menyesuaikan stok dan menyinkronkan tagihan di Kasir.
               </p>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50">
+            <label className={labelCls}>Tindakan / Cek Cepat</label>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-end">
+              <div className="sm:col-span-7">
+                <select
+                  value={editProcId}
+                  onChange={(e) => setEditProcId(e.target.value)}
+                  className={inputCls}
+                >
+                  {procedures.length === 0 ? (
+                    <option value="">-- Katalog kosong --</option>
+                  ) : (
+                    procedures.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nama} ({formatRupiah(p.harga)})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <input
+                  type="number"
+                  min={1}
+                  value={editProcQty}
+                  onChange={(e) => setEditProcQty(Math.max(1, Number(e.target.value) || 1))}
+                  className={`${inputCls} tabular-nums`}
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <button
+                  type="button"
+                  onClick={handleAddProcToEditRM}
+                  className="h-[38px] w-full rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-700"
+                >
+                  + Tindakan
+                </button>
+              </div>
+            </div>
+            <div className="mt-2 space-y-1.5">
+              {editProcCart.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Belum ada tindakan pada RM ini.
+                </p>
+              ) : (
+                editProcCart.map((t, idx) => (
+                  <div
+                    key={`${t.id}-${idx}`}
+                    className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-800 dark:bg-slate-900"
+                  >
+                    <span>
+                      <strong>{t.nama}</strong> ×{t.qty} —{' '}
+                      <strong className="font-mono tabular-nums">
+                        {formatRupiah(t.sub)}
+                      </strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setEditProcCart((prev) => prev.filter((_, i) => i !== idx))}
+                      className="rounded p-1 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
 

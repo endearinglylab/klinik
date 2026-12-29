@@ -1,4 +1,15 @@
-import { ClinicDatabase, MedicalRecord, Medicine, Patient, QueueItem, ServiceFeeType, Transaction } from './types';
+import {
+  ClinicDatabase,
+  MedicalRecord,
+  Medicine,
+  Patient,
+  PaymentEntry,
+  ProcedureItem,
+  QueueItem,
+  ServiceFeeType,
+  SinglePaymentMethod,
+  Transaction,
+} from './types';
 
 export const SERVICE_FEE_PRESETS: Record<Exclude<ServiceFeeType, 'Lainnya'>, number> = {
   Reguler: 50000,
@@ -17,15 +28,104 @@ export function inferServiceFeeType(
   return 'Lainnya';
 }
 
+export function calculateBMI(
+  tbStr?: string,
+  bbStr?: string
+): { value: number; formatted: string; category: string } | null {
+  const tb = parseFloat(String(tbStr || '').replace(',', '.'));
+  const bb = parseFloat(String(bbStr || '').replace(',', '.'));
+  if (!Number.isFinite(tb) || !Number.isFinite(bb) || tb <= 30 || bb <= 1) {
+    return null;
+  }
+  const heightM = tb / 100;
+  const value = bb / (heightM * heightM);
+  if (!Number.isFinite(value) || value <= 0 || value > 120) return null;
+  const category =
+    value < 18.5
+      ? 'Kurus'
+      : value < 25
+        ? 'Normal'
+        : value < 30
+          ? 'Gemuk'
+          : 'Obesitas';
+  return { value, formatted: value.toFixed(1), category };
+}
+
+export function formatVitalSignsLine(
+  v: Pick<MedicalRecord, 'tensi' | 'tb' | 'bb' | 'suhu' | 'nadi' | 'rr' | 'spo2' | 'skalaNyeri'>,
+  includeBMI = true
+): string {
+  const parts: string[] = [];
+  parts.push(`TD ${v.tensi || '-'}`);
+  if (v.nadi) parts.push(`Nadi ${v.nadi}x/m`);
+  if (v.suhu) parts.push(`Suhu ${v.suhu}°C`);
+  if (v.rr) parts.push(`RR ${v.rr}x/m`);
+  if (v.spo2) parts.push(`SpO2 ${v.spo2}%`);
+  parts.push(`TB ${v.tb ? `${v.tb} cm` : '-'}`);
+  parts.push(`BB ${v.bb ? `${v.bb} kg` : '-'}`);
+  if (includeBMI) {
+    const bmi = calculateBMI(v.tb, v.bb);
+    if (bmi) parts.push(`IMT ${bmi.formatted} (${bmi.category})`);
+  }
+  if (v.skalaNyeri) parts.push(`Nyeri ${v.skalaNyeri}/10`);
+  return parts.join(' · ');
+}
+
+export function getTransactionPaymentSummary(t: Transaction): {
+  subtotal: number;
+  diskon: number;
+  total: number;
+  terbayar: number;
+  sisa: number;
+  entries: PaymentEntry[];
+  methodLabel: string;
+} {
+  const diskon = Math.max(0, Number(t.diskon) || 0);
+  const totalRaw = Math.max(0, Number(t.total) || 0);
+  const subtotal = t.subtotal != null ? Math.max(0, Number(t.subtotal) || 0) : totalRaw + diskon;
+  const total = Math.max(0, subtotal - diskon);
+  const entries = Array.isArray(t.pembayaran)
+    ? t.pembayaran.filter((e) => e && Number(e.nominal) > 0)
+    : [];
+
+  let terbayar = 0;
+  if (entries.length > 0) {
+    terbayar = entries.reduce((sum, e) => sum + (Number(e.nominal) || 0), 0);
+  } else if (typeof t.terbayar === 'number') {
+    terbayar = Math.max(0, t.terbayar);
+  } else if (t.status === 'Lunas') {
+    terbayar = total;
+  }
+
+  const sisa = Math.max(0, total - terbayar);
+
+  let methodLabel = String(t.metode || '-');
+  if (entries.length > 0) {
+    const uniqueMethods = Array.from(new Set(entries.map((e) => e.metode)));
+    if (sisa > 0) {
+      methodLabel = `DP (${uniqueMethods.join(' + ')})`;
+    } else if (uniqueMethods.length > 1) {
+      methodLabel = `Split (${uniqueMethods.join(' + ')})`;
+    } else {
+      methodLabel = uniqueMethods[0] || methodLabel;
+    }
+  }
+
+  return { subtotal, diskon, total, terbayar, sisa, entries, methodLabel };
+}
+
 export function getRecordCostSummary(
   r: MedicalRecord,
   transactions?: Transaction[]
 ): {
   jenisLayanan: ServiceFeeType;
   biayaJasa: number;
+  biayaTindakan: number;
   biayaObat: number;
   diskon: number;
   total: number;
+  terbayar?: number;
+  sisa?: number;
   status?: Transaction['status'];
 } {
   const linkedTrx = r.trxId
@@ -35,6 +135,16 @@ export function getRecordCostSummary(
     0,
     Number(linkedTrx?.biayaJasa != null ? linkedTrx.biayaJasa : r.biayaJasa) || 0
   );
+  const tindakanSource = Array.isArray(linkedTrx?.tindakanItems)
+    ? linkedTrx!.tindakanItems
+    : r.tindakanItems || [];
+  const biayaTindakan =
+    linkedTrx?.biayaTindakan != null
+      ? Math.max(0, Number(linkedTrx.biayaTindakan) || 0)
+      : tindakanSource.reduce(
+          (sum, item) => sum + (Number(item.sub) || (Number(item.harga) || 0) * (Number(item.qty) || 0)),
+          0
+        );
   const biayaObat = (r.resepItems || []).reduce(
     (sum, item) => sum + (Number(item.sub) || (Number(item.harga) || 0) * (Number(item.qty) || 0)),
     0
@@ -46,13 +156,17 @@ export function getRecordCostSummary(
   const diskon = Math.max(0, Number(linkedTrx?.diskon) || 0);
   const total = linkedTrx
     ? Math.max(0, Number(linkedTrx.total) || 0)
-    : Math.max(0, biayaJasa + biayaObat);
+    : Math.max(0, biayaJasa + biayaTindakan + biayaObat);
+  const paySummary = linkedTrx ? getTransactionPaymentSummary(linkedTrx) : undefined;
   return {
     jenisLayanan,
     biayaJasa,
+    biayaTindakan,
     biayaObat,
     diskon,
     total,
+    terbayar: paySummary?.terbayar,
+    sisa: paySummary?.sisa,
     status: linkedTrx?.status,
   };
 }
@@ -174,6 +288,11 @@ export function generateNextNoRM(list: Patient[]): string {
 export function generateNextObatKode(list: Medicine[]): string {
   const next = getMaxNumber(list.map((o) => o.kode || ''), /OBT-(\d+)/i) + 1;
   return 'OBT-' + String(next).padStart(3, '0');
+}
+
+export function generateNextTindakanKode(list: ProcedureItem[]): string {
+  const next = getMaxNumber(list.map((t) => t.kode || ''), /TND-(\d+)/i) + 1;
+  return 'TND-' + String(next).padStart(3, '0');
 }
 
 export function generateNextNota(list: Transaction[]): string {
@@ -303,16 +422,41 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
       }))
     : [];
 
+  const tindakan: ProcedureItem[] =
+    Array.isArray(parsed.tindakan) && parsed.tindakan.length > 0
+      ? parsed.tindakan
+          .filter((item) => item && typeof item.nama === 'string' && item.nama.trim())
+          .map((item, idx) => ({
+            id: Number(item.id) || Date.now() + idx,
+            kode: item.kode || `TND-${String(idx + 1).padStart(3, '0')}`,
+            nama: item.nama.trim(),
+            kategori: String(item.kategori || 'Tindakan Medis').trim(),
+            harga: Math.max(0, Number(item.harga) || 0),
+            keterangan: typeof item.keterangan === 'string' ? item.keterangan : '',
+          }))
+      : [...fallback.tindakan];
+
   const rm = Array.isArray(parsed.rm)
     ? parsed.rm.map((r, idx) => {
         const biayaJasa = r.biayaJasa != null ? Number(r.biayaJasa) : 50000;
+        const tindakanItems = Array.isArray(r.tindakanItems) ? r.tindakanItems : [];
         return {
           ...r,
           id: Number(r.id) || Date.now() + idx,
           isoDate: r.isoDate || getTodayISO(),
           tgl: r.tgl || formatISOToID(r.isoDate || getTodayISO()),
+          suhu: typeof r.suhu === 'string' ? r.suhu : '',
+          nadi: typeof r.nadi === 'string' ? r.nadi : '',
+          rr: typeof r.rr === 'string' ? r.rr : '',
+          spo2: typeof r.spo2 === 'string' ? r.spo2 : '',
+          skalaNyeri: typeof r.skalaNyeri === 'string' ? r.skalaNyeri : '',
           jenisLayanan: inferServiceFeeType(biayaJasa, r.jenisLayanan),
           biayaJasa,
+          tindakanItems,
+          tindakanText:
+            typeof r.tindakanText === 'string'
+              ? r.tindakanText
+              : tindakanItems.map((t) => `${t.nama} x${t.qty}`).join('; '),
           resepItems: Array.isArray(r.resepItems) ? r.resepItems : [],
           followUpDateISO: typeof r.followUpDateISO === 'string' ? r.followUpDateISO : '',
           followUpNote: typeof r.followUpNote === 'string' ? r.followUpNote : '',
@@ -321,12 +465,63 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
       })
     : [];
 
+  const validSingleMethods = new Set<SinglePaymentMethod>(['Tunai', 'Transfer', 'QRIS']);
+
   const transaksi: Transaction[] = Array.isArray(parsed.transaksi)
     ? parsed.transaksi.map((t, idx) => {
-        const diskon = Number(t.diskon) || 0;
-        const total = Math.max(0, Number(t.total) || 0);
+        const diskon = Math.max(0, Number(t.diskon) || 0);
+        const totalRaw = Math.max(0, Number(t.total) || 0);
         // Migrasi transaksi lama: jika belum punya field subtotal, rekonstruksi subtotal = total + diskon
-        const subtotal = t.subtotal != null ? Math.max(0, Number(t.subtotal) || 0) : total + diskon;
+        const subtotal = t.subtotal != null ? Math.max(0, Number(t.subtotal) || 0) : totalRaw + diskon;
+        const netTotal = Math.max(0, subtotal - diskon);
+        const pembayaran: PaymentEntry[] = Array.isArray(t.pembayaran)
+          ? t.pembayaran
+              .filter((e) => e && Number(e.nominal) > 0)
+              .map((e, pIdx) => ({
+                id: Number(e.id) || Date.now() + idx * 100 + pIdx,
+                tanggalISO: e.tanggalISO || t.isoDate || getTodayISO(),
+                tgl: e.tgl || formatISOToID(e.tanggalISO || t.isoDate || getTodayISO()),
+                metode: validSingleMethods.has(e.metode) ? e.metode : 'Tunai',
+                nominal: Math.max(0, Number(e.nominal) || 0),
+                catatan: typeof e.catatan === 'string' ? e.catatan : '',
+              }))
+          : [];
+
+        const rawStatus = t.status;
+        const baseStatus =
+          rawStatus === 'Lunas'
+            ? 'Lunas'
+            : rawStatus === 'DP'
+              ? 'DP'
+              : rawStatus === 'BON'
+                ? 'BON'
+                : 'Belum Lunas';
+
+        const terbayar =
+          pembayaran.length > 0
+            ? pembayaran.reduce((s, e) => s + e.nominal, 0)
+            : baseStatus === 'Lunas'
+              ? netTotal
+              : 0;
+        const sisa = Math.max(0, netTotal - terbayar);
+        const status =
+          sisa === 0 && netTotal > 0
+            ? 'Lunas'
+            : terbayar > 0 && sisa > 0
+              ? baseStatus === 'BON'
+                ? 'BON'
+                : 'DP'
+              : baseStatus;
+
+        const tindakanItems = Array.isArray(t.tindakanItems) ? t.tindakanItems : [];
+        const biayaTindakan =
+          t.biayaTindakan != null
+            ? Math.max(0, Number(t.biayaTindakan) || 0)
+            : tindakanItems.reduce(
+                (s, it) => s + (Number(it.sub) || (Number(it.harga) || 0) * (Number(it.qty) || 0)),
+                0
+              );
+
         return {
           ...t,
           id: Number(t.id) || Date.now() + idx,
@@ -334,11 +529,16 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
           isoDate: t.isoDate || getTodayISO(),
           tgl: t.tgl || formatISOToID(t.isoDate || getTodayISO()),
           obatIds: Array.isArray(t.obatIds) ? t.obatIds : [],
+          tindakanItems,
+          biayaTindakan,
           subtotal,
-          diskon,
-          total: Math.max(0, subtotal - diskon),
+          diskon: Math.min(diskon, subtotal),
+          total: netTotal,
           metode: t.metode || '-',
-          status: t.status === 'Lunas' ? 'Lunas' : t.status === 'BON' ? 'BON' : 'Belum Lunas',
+          status,
+          pembayaran,
+          terbayar,
+          sisa,
         };
       })
     : [];
@@ -371,6 +571,7 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
     pasien,
     antrean,
     obat,
+    tindakan,
     rm,
     transaksi,
     icd10,

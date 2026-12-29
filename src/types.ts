@@ -4,10 +4,12 @@ export type ThemeMode = 'light' | 'dark';
 
 export type TabId =
   | 'dash'
+  | 'kpi'
   | 'tv'
   | 'pasien'
   | 'rm'
   | 'obat'
+  | 'tindakan'
   | 'kasir'
   | 'lap'
   | 'set';
@@ -77,6 +79,26 @@ export interface ICD10Item {
   pertanyaanWajib?: string[];
 }
 
+export interface ProcedureItem {
+  id: number;
+  kode: string;
+  nama: string;
+  kategori: string;
+  harga: number;
+  keterangan?: string;
+}
+
+export interface ProcedureRecordItem {
+  id: number;
+  kode?: string;
+  nama: string;
+  kategori?: string;
+  harga: number;
+  qty: number;
+  catatan?: string;
+  sub: number;
+}
+
 export interface PrescriptionItem {
   id: number;
   nama: string;
@@ -98,6 +120,11 @@ export interface MedicalRecord {
   tensi: string;
   tb: string;
   bb: string;
+  suhu?: string;
+  nadi?: string;
+  rr?: string;
+  spo2?: string;
+  skalaNyeri?: string;
   s: string;
   o: string;
   a: string;
@@ -105,6 +132,8 @@ export interface MedicalRecord {
   labRingkas: string;
   jenisLayanan?: ServiceFeeType;
   biayaJasa: number;
+  tindakanItems?: ProcedureRecordItem[];
+  tindakanText?: string;
   resepItems: PrescriptionItem[];
   resepText: string;
   followUpDateISO?: string;
@@ -112,9 +141,20 @@ export interface MedicalRecord {
   followUpDone?: boolean;
 }
 
-export type PaymentMethod = '-' | 'Tunai' | 'Transfer' | 'QRIS' | 'BON';
+export type SinglePaymentMethod = 'Tunai' | 'Transfer' | 'QRIS';
 
-export type TransactionStatus = 'Belum Lunas' | 'BON' | 'Lunas';
+export type PaymentMethod = '-' | SinglePaymentMethod | 'BON' | 'Split' | 'DP';
+
+export type TransactionStatus = 'Belum Lunas' | 'DP' | 'BON' | 'Lunas';
+
+export interface PaymentEntry {
+  id: number;
+  tanggalISO: string;
+  tgl: string;
+  metode: SinglePaymentMethod;
+  nominal: number;
+  catatan?: string;
+}
 
 export interface Transaction {
   id: number;
@@ -127,6 +167,8 @@ export interface Transaction {
   rincian: string;
   obatIds: number[];
   resepItems?: PrescriptionItem[];
+  tindakanItems?: ProcedureRecordItem[];
+  biayaTindakan?: number;
   jenisLayanan?: ServiceFeeType;
   biayaJasa?: number;
   subtotal: number;
@@ -134,6 +176,9 @@ export interface Transaction {
   total: number;
   metode: PaymentMethod;
   status: TransactionStatus;
+  pembayaran?: PaymentEntry[];
+  terbayar?: number;
+  sisa?: number;
 }
 
 export interface ClinicDatabase {
@@ -142,6 +187,7 @@ export interface ClinicDatabase {
   pasien: Patient[];
   antrean: QueueItem[];
   obat: Medicine[];
+  tindakan: ProcedureItem[];
   rm: MedicalRecord[];
   transaksi: Transaction[];
   icd10: ICD10Item[];
@@ -209,6 +255,11 @@ export interface ReferralLetterData {
   tensi: string;
   tb: string;
   bb: string;
+  suhu?: string;
+  nadi?: string;
+  rr?: string;
+  spo2?: string;
+  skalaNyeri?: string;
   diagnosaSementara: string;
   terapiSementara: string;
   namaDokter: string;

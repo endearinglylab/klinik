@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Download, RotateCcw } from 'lucide-react';
 import { Medicine, Transaction } from '../types';
-import { downloadTextFile, escapeCSV, formatRupiah, getTodayISO } from '../utils';
+import {
+  downloadTextFile,
+  escapeCSV,
+  formatRupiah,
+  getTodayISO,
+  getTransactionPaymentSummary,
+} from '../utils';
 
 interface LaporanTabProps {
   transactions: Transaction[];
@@ -39,12 +45,13 @@ export function LaporanTab({ transactions, medicines, onNotify }: LaporanTabProp
   }, [transactions, dariTgl, sampaiTgl]);
 
   const totals = useMemo(() => {
-    const lunas = filtered
-      .filter((t) => t.status === 'Lunas')
-      .reduce((s, t) => s + t.total, 0);
-    const bon = filtered
-      .filter((t) => t.status !== 'Lunas')
-      .reduce((s, t) => s + t.total, 0);
+    let lunas = 0;
+    let bon = 0;
+    for (const t of filtered) {
+      const p = getTransactionPaymentSummary(t);
+      lunas += p.terbayar;
+      bon += p.sisa;
+    }
     return { lunas, bon, count: filtered.length };
   }, [filtered]);
 
@@ -53,9 +60,10 @@ export function LaporanTab({ transactions, medicines, onNotify }: LaporanTabProp
     for (const t of filtered) {
       const nama = t.nama || 'Tanpa Nama';
       const cur = map.get(nama) || { trx: 0, lunas: 0, bon: 0 };
+      const p = getTransactionPaymentSummary(t);
       cur.trx += 1;
-      if (t.status === 'Lunas') cur.lunas += t.total;
-      else cur.bon += t.total;
+      cur.lunas += p.terbayar;
+      cur.bon += p.sisa;
       map.set(nama, cur);
     }
     return Array.from(map.entries()).sort(
@@ -110,9 +118,10 @@ export function LaporanTab({ transactions, medicines, onNotify }: LaporanTabProp
       if (!iso.startsWith(`${tahun}-`)) continue;
       const m = parseInt(iso.slice(5, 7), 10) - 1;
       if (m < 0 || m > 11) continue;
+      const p = getTransactionPaymentSummary(t);
       months[m].trx += 1;
-      if (t.status === 'Lunas') months[m].lunas += t.total;
-      else months[m].bon += t.total;
+      months[m].lunas += p.terbayar;
+      months[m].bon += p.sisa;
     }
     const totTrx = months.reduce((s, d) => s + d.trx, 0);
     const totLunas = months.reduce((s, d) => s + d.lunas, 0);
@@ -122,20 +131,23 @@ export function LaporanTab({ transactions, medicines, onNotify }: LaporanTabProp
 
   const exportCSV = () => {
     const rows = [
-      ['No Nota', 'Tanggal', 'Pasien', 'Rincian', 'Subtotal', 'Diskon', 'Total', 'Metode', 'Status'].join(','),
-      ...filtered.map((t) =>
-        [
+      ['No Nota', 'Tanggal', 'Pasien', 'Rincian', 'Subtotal', 'Diskon', 'Total', 'Terbayar', 'Sisa', 'Metode', 'Status'].join(','),
+      ...filtered.map((t) => {
+        const p = getTransactionPaymentSummary(t);
+        return [
           escapeCSV(t.nota),
           escapeCSV(t.tgl),
           escapeCSV(t.nama),
           escapeCSV(t.rincian),
-          t.subtotal,
-          t.diskon,
-          t.total,
-          escapeCSV(t.metode),
+          p.subtotal,
+          p.diskon,
+          p.total,
+          p.terbayar,
+          p.sisa,
+          escapeCSV(p.methodLabel),
           escapeCSV(t.status),
-        ].join(',')
-      ),
+        ].join(',');
+      }),
     ].join('\n');
     downloadTextFile(
       `laporan_keuangan_${getTodayISO()}.csv`,
@@ -210,7 +222,7 @@ export function LaporanTab({ transactions, medicines, onNotify }: LaporanTabProp
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Total Pendapatan Lunas
+            Total Kas Masuk (Termasuk DP)
           </div>
           <div className="mt-1.5 font-display text-2xl font-bold text-[#1b6b4a] dark:text-emerald-400 tabular-nums">
             {formatRupiah(totals.lunas)}
@@ -218,7 +230,7 @@ export function LaporanTab({ transactions, medicines, onNotify }: LaporanTabProp
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Total BON / Belum Lunas
+            Sisa Piutang (BON / DP / Belum)
           </div>
           <div className="mt-1.5 font-display text-2xl font-bold text-red-600 dark:text-red-400 tabular-nums">
             {formatRupiah(totals.bon)}
@@ -354,12 +366,15 @@ export function LaporanTab({ transactions, medicines, onNotify }: LaporanTabProp
                 </tr>
               ) : (
                 filtered.map((t) => {
+                  const pay = getTransactionPaymentSummary(t);
                   const statusCls =
                     t.status === 'Lunas'
                       ? 'text-emerald-700 dark:text-emerald-400'
                       : t.status === 'BON'
                         ? 'text-red-700 dark:text-red-400'
-                        : 'text-amber-700 dark:text-amber-400';
+                        : t.status === 'DP'
+                          ? 'text-sky-700 dark:text-sky-400'
+                          : 'text-amber-700 dark:text-amber-400';
                   return (
                     <tr key={t.id}>
                       <td className="px-5 py-2.5 font-mono text-xs font-semibold whitespace-nowrap tabular-nums">
@@ -375,13 +390,18 @@ export function LaporanTab({ transactions, medicines, onNotify }: LaporanTabProp
                         {t.rincian || '-'}
                       </td>
                       <td className="px-4 py-2.5 text-xs text-slate-600 dark:text-slate-300">
-                        {t.metode}
+                        {pay.methodLabel}
                       </td>
                       <td className={`px-4 py-2.5 text-xs font-semibold whitespace-nowrap ${statusCls}`}>
                         {t.status}
                       </td>
-                      <td className="px-5 py-2.5 text-right font-mono text-xs font-bold whitespace-nowrap tabular-nums">
-                        {formatRupiah(t.total)}
+                      <td className="px-5 py-2.5 text-right font-mono text-xs whitespace-nowrap tabular-nums">
+                        <div className="font-bold">{formatRupiah(pay.total)}</div>
+                        {pay.sisa > 0 && pay.terbayar > 0 && (
+                          <div className="text-[10px] font-normal text-red-600 dark:text-red-400">
+                            Masuk {formatRupiah(pay.terbayar)} · Sisa {formatRupiah(pay.sisa)}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
