@@ -38,6 +38,7 @@ interface PengaturanTabProps {
   onMarkBackupDone: () => void;
   onRestoreDatabase: (raw: unknown) => boolean;
   onResetSeed: () => boolean;
+  onResetOperational: () => boolean;
   onAddUser: (payload: {
     nama: string;
     role: UserRole;
@@ -78,6 +79,7 @@ export function PengaturanTab({
   onMarkBackupDone,
   onRestoreDatabase,
   onResetSeed,
+  onResetOperational,
   onAddUser,
   onUpdateUser,
   onDeleteUser,
@@ -161,6 +163,7 @@ export function PengaturanTab({
 
   const [deleteUserTarget, setDeleteUserTarget] = useState<StaffUser | null>(null);
   const [confirmResetSeed, setConfirmResetSeed] = useState(false);
+  const [confirmResetOps, setConfirmResetOps] = useState(false);
 
   const today = getTodayISO();
   const omzetHari = useMemo(
@@ -188,8 +191,17 @@ export function PengaturanTab({
   const topDiseases = useMemo(() => {
     const map = new Map<string, number>();
     for (const r of db.rm) {
-      const diag = (r.a || '').trim() || 'Belum diisi';
-      map.set(diag, (map.get(diag) || 0) + 1);
+      const lines = (r.a || '')
+        .split(/\n+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (lines.length === 0) {
+        map.set('Belum diisi', (map.get('Belum diisi') || 0) + 1);
+      } else {
+        for (const diag of lines) {
+          map.set(diag, (map.get(diag) || 0) + 1);
+        }
+      }
     }
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
   }, [db.rm]);
@@ -462,6 +474,14 @@ export function PengaturanTab({
               className="hidden"
             />
           </label>
+          <button
+            type="button"
+            onClick={() => setConfirmResetOps(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-950/70 whitespace-nowrap shrink-0"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset Antrean, Kasir &amp; Keuangan
+          </button>
           <button
             type="button"
             onClick={() => setConfirmResetSeed(true)}
@@ -880,6 +900,15 @@ export function PengaturanTab({
           if (deleteUserTarget) onDeleteUser(deleteUserTarget.id);
         }}
         onCancel={() => setDeleteUserTarget(null)}
+      />
+
+      <ConfirmModal
+        open={confirmResetOps}
+        title="Reset Antrean, Kasir & Keuangan"
+        description="Data Antrean, Kasir & Tagihan, serta Laporan Keuangan akan dikosongkan. Data Pasien, Rekam Medis, Stok Obat & Herbal, Akun Staf, Pengaturan, dan Kode ICD-10 tetap aman tersimpan. Disarankan Backup JSON terlebih dahulu. Lanjutkan?"
+        confirmLabel="Ya, Reset Operasional"
+        onConfirm={onResetOperational}
+        onCancel={() => setConfirmResetOps(false)}
       />
 
       <ConfirmModal

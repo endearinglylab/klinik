@@ -334,6 +334,7 @@ export default function App() {
             currentUser={store.currentUser}
             patients={store.db.pasien}
             records={store.db.rm}
+            transactions={store.db.transaksi}
             onSavePatient={store.savePatient}
             onDeletePatient={store.deletePatient}
             onPrint={setPrintPayload}
@@ -404,6 +405,7 @@ export default function App() {
             onMarkBackupDone={store.markBackupDone}
             onRestoreDatabase={store.restoreDatabase}
             onResetSeed={store.resetToSeedData}
+            onResetOperational={store.resetOperationalData}
             onAddUser={store.addUser}
             onUpdateUser={store.updateUser}
             onDeleteUser={store.deleteUser}

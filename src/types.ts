@@ -38,6 +38,7 @@ export interface Patient {
   jk: 'Laki-laki' | 'Perempuan';
   hp: string;
   alamat: string;
+  alamat2?: string;
   alamatDetail?: string;
   desa?: string;
   kodePos?: string;
@@ -85,6 +86,8 @@ export interface PrescriptionItem {
   sub: number;
 }
 
+export type ServiceFeeType = 'Reguler' | 'Online' | 'Lainnya';
+
 export interface MedicalRecord {
   id: number;
   trxId?: number;
@@ -100,6 +103,7 @@ export interface MedicalRecord {
   a: string;
   p: string;
   labRingkas: string;
+  jenisLayanan?: ServiceFeeType;
   biayaJasa: number;
   resepItems: PrescriptionItem[];
   resepText: string;
@@ -123,6 +127,7 @@ export interface Transaction {
   rincian: string;
   obatIds: number[];
   resepItems?: PrescriptionItem[];
+  jenisLayanan?: ServiceFeeType;
   biayaJasa?: number;
   subtotal: number;
   diskon: number;
@@ -226,7 +231,13 @@ export type PrintPayload =
   | { kind: 'kartu'; patient: Patient }
   | { kind: 'resume'; record: MedicalRecord }
   | { kind: 'struk'; transaction: Transaction }
-  | { kind: 'riwayat'; patient: Patient | null; noRM: string; records: MedicalRecord[] }
+  | {
+      kind: 'riwayat';
+      patient: Patient | null;
+      noRM: string;
+      records: MedicalRecord[];
+      transactions?: Transaction[];
+    }
   | { kind: 'penagihan'; data: PenagihanLetterData }
   | { kind: 'sakit'; data: SickLeaveLetterData }
   | { kind: 'sehat'; data: HealthyCertificateData }

@@ -1,4 +1,61 @@
-import { ClinicDatabase, Medicine, Patient, QueueItem, Transaction } from './types';
+import { ClinicDatabase, MedicalRecord, Medicine, Patient, QueueItem, ServiceFeeType, Transaction } from './types';
+
+export const SERVICE_FEE_PRESETS: Record<Exclude<ServiceFeeType, 'Lainnya'>, number> = {
+  Reguler: 50000,
+  Online: 400000,
+};
+
+export function inferServiceFeeType(
+  biayaJasa: number,
+  explicit?: ServiceFeeType
+): ServiceFeeType {
+  if (explicit === 'Reguler' || explicit === 'Online' || explicit === 'Lainnya') {
+    return explicit;
+  }
+  if (biayaJasa === SERVICE_FEE_PRESETS.Reguler) return 'Reguler';
+  if (biayaJasa === SERVICE_FEE_PRESETS.Online) return 'Online';
+  return 'Lainnya';
+}
+
+export function getRecordCostSummary(
+  r: MedicalRecord,
+  transactions?: Transaction[]
+): {
+  jenisLayanan: ServiceFeeType;
+  biayaJasa: number;
+  biayaObat: number;
+  diskon: number;
+  total: number;
+  status?: Transaction['status'];
+} {
+  const linkedTrx = r.trxId
+    ? transactions?.find((t) => t.id === r.trxId)
+    : undefined;
+  const biayaJasa = Math.max(
+    0,
+    Number(linkedTrx?.biayaJasa != null ? linkedTrx.biayaJasa : r.biayaJasa) || 0
+  );
+  const biayaObat = (r.resepItems || []).reduce(
+    (sum, item) => sum + (Number(item.sub) || (Number(item.harga) || 0) * (Number(item.qty) || 0)),
+    0
+  );
+  const jenisLayanan = inferServiceFeeType(
+    biayaJasa,
+    linkedTrx?.jenisLayanan || r.jenisLayanan
+  );
+  const diskon = Math.max(0, Number(linkedTrx?.diskon) || 0);
+  const total = linkedTrx
+    ? Math.max(0, Number(linkedTrx.total) || 0)
+    : Math.max(0, biayaJasa + biayaObat);
+  return {
+    jenisLayanan,
+    biayaJasa,
+    biayaObat,
+    diskon,
+    total,
+    status: linkedTrx?.status,
+  };
+}
 
 export const DB_KEY = 'griya_medistra_db_v1';
 const LEGACY_LOGIN_BGS = new Set([
@@ -212,6 +269,7 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
         jk: p.jk === 'Perempuan' ? 'Perempuan' : 'Laki-laki',
         hp: String(p.hp || ''),
         alamat: String(p.alamat || ''),
+        alamat2: typeof p.alamat2 === 'string' ? p.alamat2 : '',
         alamatDetail: typeof p.alamatDetail === 'string' ? p.alamatDetail : '',
         desa: p.desa || extractDesaName({ desa: '', alamat: p.alamat || '' }),
         kodePos:
@@ -246,17 +304,21 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
     : [];
 
   const rm = Array.isArray(parsed.rm)
-    ? parsed.rm.map((r, idx) => ({
-        ...r,
-        id: Number(r.id) || Date.now() + idx,
-        isoDate: r.isoDate || getTodayISO(),
-        tgl: r.tgl || formatISOToID(r.isoDate || getTodayISO()),
-        biayaJasa: r.biayaJasa != null ? Number(r.biayaJasa) : 50000,
-        resepItems: Array.isArray(r.resepItems) ? r.resepItems : [],
-        followUpDateISO: typeof r.followUpDateISO === 'string' ? r.followUpDateISO : '',
-        followUpNote: typeof r.followUpNote === 'string' ? r.followUpNote : '',
-        followUpDone: Boolean(r.followUpDone),
-      }))
+    ? parsed.rm.map((r, idx) => {
+        const biayaJasa = r.biayaJasa != null ? Number(r.biayaJasa) : 50000;
+        return {
+          ...r,
+          id: Number(r.id) || Date.now() + idx,
+          isoDate: r.isoDate || getTodayISO(),
+          tgl: r.tgl || formatISOToID(r.isoDate || getTodayISO()),
+          jenisLayanan: inferServiceFeeType(biayaJasa, r.jenisLayanan),
+          biayaJasa,
+          resepItems: Array.isArray(r.resepItems) ? r.resepItems : [],
+          followUpDateISO: typeof r.followUpDateISO === 'string' ? r.followUpDateISO : '',
+          followUpNote: typeof r.followUpNote === 'string' ? r.followUpNote : '',
+          followUpDone: Boolean(r.followUpDone),
+        };
+      })
     : [];
 
   const transaksi: Transaction[] = Array.isArray(parsed.transaksi)

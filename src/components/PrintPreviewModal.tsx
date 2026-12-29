@@ -1,6 +1,6 @@
 import { Printer } from 'lucide-react';
 import { ClinicSettings, PrintPayload } from '../types';
-import { extractDesaName, formatRupiah } from '../utils';
+import { extractDesaName, formatRupiah, getRecordCostSummary } from '../utils';
 import { formatLongDateID } from '../utils/penagihanPdf';
 import { numberToTerbilang } from '../utils/suratSakitPdf';
 import { ClinicLogo } from './ClinicLogo';
@@ -126,6 +126,12 @@ function PrintDocument({
             <span className="text-slate-500 shrink-0">Alamat</span>
             <span className="text-right text-xs">{p.alamat || '-'}</span>
           </div>
+          {p.alamat2 && (
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-500 shrink-0">Alamat 2</span>
+              <span className="text-right text-xs">{p.alamat2}</span>
+            </div>
+          )}
           {(p.golDarah || p.alergi) && (
             <div className="mt-2 space-y-1 border-t border-dashed border-slate-300 pt-2 text-xs">
               {p.golDarah && (
@@ -203,6 +209,7 @@ function PrintDocument({
 
   if (payload.kind === 'resume') {
     const r = payload.record;
+    const cost = getRecordCostSummary(r);
     return (
       <div className="space-y-3 text-sm text-slate-900">
         <div className="flex items-center gap-3 border-b border-slate-300 pb-3">
@@ -243,8 +250,8 @@ function PrintDocument({
             <span className="text-slate-700">{r.labRingkas || '-'}</span>
           </div>
           <div>
-            <strong>Assessment / Diagnosa (A):</strong>{' '}
-            <span className="font-semibold text-slate-900">{r.a || '-'}</span>
+            <strong>Assessment / Diagnosa (A):</strong>
+            <div className="whitespace-pre-line font-semibold text-slate-900">{r.a || '-'}</div>
           </div>
           <div>
             <strong>Plan / Terapi (P):</strong>
@@ -253,6 +260,11 @@ function PrintDocument({
           <div>
             <strong>Resep Obat / Herbal:</strong>
             <div className="text-slate-700">{r.resepText || '-'}</div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <strong>Biaya Layanan:</strong> Jasa {cost.jenisLayanan} ({formatRupiah(cost.biayaJasa)})
+            {cost.biayaObat > 0 ? ` + Obat ${formatRupiah(cost.biayaObat)}` : ''} ={' '}
+            <strong className="font-mono text-[#1b6b4a]">{formatRupiah(cost.total)}</strong>
           </div>
         </div>
       </div>
@@ -868,7 +880,7 @@ function PrintDocument({
   }
 
   // payload.kind === 'riwayat'
-  const { patient, noRM, records } = payload;
+  const { patient, noRM, records, transactions } = payload;
   return (
     <div className="space-y-3 text-sm text-slate-900">
       <div className="flex items-center gap-3 border-b border-slate-300 pb-3">
@@ -883,13 +895,25 @@ function PrintDocument({
         </div>
       </div>
       <h4 className="font-display text-sm font-bold">
-        Laporan Riwayat Penyakit Pasien
+        Laporan Riwayat Penyakit &amp; Kunjungan Pasien
       </h4>
-      <div className="rounded-lg bg-slate-50 p-3 text-xs">
-        <strong>Nama:</strong> {patient?.nama || '-'} · <strong>No. RM:</strong>{' '}
-        <span className="font-mono">{noRM}</span> · <strong>NIK:</strong>{' '}
-        <span className="font-mono">{patient?.nik || '-'}</span> ·{' '}
-        <strong>Total Kunjungan:</strong> {records.length}x
+      <div className="space-y-1 rounded-lg bg-slate-50 p-3 text-xs">
+        <div>
+          <strong>Nama:</strong> {patient?.nama || '-'} · <strong>No. RM:</strong>{' '}
+          <span className="font-mono">{noRM}</span> · <strong>NIK:</strong>{' '}
+          <span className="font-mono">{patient?.nik || '-'}</span> ·{' '}
+          <strong>Total Kunjungan:</strong> {records.length}x
+        </div>
+        {patient?.alamat && (
+          <div>
+            <strong>Alamat 1:</strong> {patient.alamat}
+          </div>
+        )}
+        {patient?.alamat2 && (
+          <div>
+            <strong>Alamat 2:</strong> {patient.alamat2}
+          </div>
+        )}
       </div>
       {records.length === 0 ? (
         <p className="py-6 text-center text-xs text-slate-500">
@@ -897,45 +921,51 @@ function PrintDocument({
         </p>
       ) : (
         <div className="space-y-2.5">
-          {records.map((r, i) => (
-            <div
-              key={r.id}
-              className="break-inside-avoid rounded-lg border border-slate-200 p-3 text-xs leading-relaxed"
-            >
-              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                <strong className="text-[#1b6b4a]">
-                  #{records.length - i} — {r.tgl}
-                </strong>
-                <span className="font-semibold text-slate-800">
-                  {r.a || 'Tanpa Diagnosa'}
-                </span>
+          {records.map((r, i) => {
+            const cost = getRecordCostSummary(r, transactions);
+            return (
+              <div
+                key={r.id}
+                className="break-inside-avoid rounded-lg border border-slate-200 p-3 text-xs leading-relaxed"
+              >
+                <div className="mb-1 flex flex-wrap items-start justify-between gap-2">
+                  <strong className="text-[#1b6b4a]">
+                    #{records.length - i} — {r.tgl}
+                  </strong>
+                  <span className="whitespace-pre-line text-right font-semibold text-slate-800">
+                    {r.a || 'Tanpa Diagnosa'}
+                  </span>
+                </div>
+                <div>
+                  <strong>Keluhan (S):</strong> {r.s ? r.s.replace(/\n/g, ' ') : '-'}
+                </div>
+                <div>
+                  <strong>Tanda Vital:</strong> TD {r.tensi || '-'} · TB {r.tb || '-'} cm ·
+                  BB {r.bb || '-'} kg
+                </div>
+                {r.labRingkas && (
+                  <div>
+                    <strong>Lab:</strong> {r.labRingkas}
+                  </div>
+                )}
+                {r.p && (
+                  <div>
+                    <strong>Plan (P):</strong> {r.p}
+                  </div>
+                )}
+                <div>
+                  <strong>Resep:</strong> {r.resepText || '-'}
+                </div>
+                <div className="mt-1 border-t border-dashed border-slate-200 pt-1">
+                  <strong>Biaya:</strong> Jasa {cost.jenisLayanan} ({formatRupiah(cost.biayaJasa)})
+                  {cost.biayaObat > 0 ? ` + Obat ${formatRupiah(cost.biayaObat)}` : ''}
+                  {cost.diskon > 0 ? ` - Diskon ${formatRupiah(cost.diskon)}` : ''} ={' '}
+                  <strong className="font-mono text-[#1b6b4a]">{formatRupiah(cost.total)}</strong>
+                  {cost.status ? ` (${cost.status})` : ''}
+                </div>
               </div>
-              <div>
-                <strong>Tanda Vital:</strong> TD {r.tensi || '-'} · TB {r.tb || '-'} cm ·
-                BB {r.bb || '-'} kg
-              </div>
-              {r.s && (
-                <div>
-                  <strong>Keluhan (S):</strong> {r.s.replace(/\n/g, ' ')}
-                </div>
-              )}
-              {r.labRingkas && (
-                <div>
-                  <strong>Lab:</strong> {r.labRingkas}
-                </div>
-              )}
-              {r.p && (
-                <div>
-                  <strong>Plan (P):</strong> {r.p}
-                </div>
-              )}
-              {r.resepText && (
-                <div>
-                  <strong>Resep:</strong> {r.resepText}
-                </div>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

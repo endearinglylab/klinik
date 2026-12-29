@@ -24,9 +24,16 @@ import {
   PrescriptionPrintData,
   PrintPayload,
   QueueItem,
+  ServiceFeeType,
   StaffUser,
 } from '../types';
-import { formatISOToID, formatRupiah, getTodayISO } from '../utils';
+import {
+  SERVICE_FEE_PRESETS,
+  formatISOToID,
+  formatRupiah,
+  getTodayISO,
+  inferServiceFeeType,
+} from '../utils';
 import { formatLongDateID } from '../utils/penagihanPdf';
 import { exportResepPdf, getDefaultNomorResep } from '../utils/resepPdf';
 import { ClinicLogo } from './ClinicLogo';
@@ -58,6 +65,7 @@ interface PemeriksaanTabProps {
     a: string;
     p: string;
     labRingkas: string;
+    jenisLayanan?: ServiceFeeType;
     biayaJasa: number;
     resepItems: PrescriptionItem[];
     followUpDateISO?: string;
@@ -74,6 +82,7 @@ interface PemeriksaanTabProps {
     a: string;
     p: string;
     labRingkas: string;
+    jenisLayanan?: ServiceFeeType;
     biayaJasa: number;
     resepItems: PrescriptionItem[];
     resepText: string;
@@ -134,7 +143,8 @@ export function PemeriksaanTab({
   const [assess, setAssess] = useState('');
   const [plan, setPlan] = useState('');
   const [labs, setLabs] = useState<Record<string, string>>({});
-  const [biayaJasa, setBiayaJasa] = useState(50000);
+  const [jenisLayanan, setJenisLayanan] = useState<ServiceFeeType>('Reguler');
+  const [biayaJasa, setBiayaJasa] = useState(SERVICE_FEE_PRESETS.Reguler);
   const [followUpDateISO, setFollowUpDateISO] = useState('');
   const [followUpNote, setFollowUpNote] = useState('');
 
@@ -178,7 +188,8 @@ export function PemeriksaanTab({
   const [editA, setEditA] = useState('');
   const [editP, setEditP] = useState('');
   const [editLab, setEditLab] = useState('');
-  const [editBiayaJasa, setEditBiayaJasa] = useState(50000);
+  const [editJenisLayanan, setEditJenisLayanan] = useState<ServiceFeeType>('Reguler');
+  const [editBiayaJasa, setEditBiayaJasa] = useState(SERVICE_FEE_PRESETS.Reguler);
   const [editCart, setEditCart] = useState<PrescriptionItem[]>([]);
   const [editResepText, setEditResepText] = useState('');
   const [editMedId, setEditMedId] = useState('');
@@ -455,10 +466,48 @@ export function PemeriksaanTab({
     }
   };
 
+  const parsedDiagnoses = useMemo(
+    () =>
+      assess
+        .split(/\n+/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [assess]
+  );
+
   const handleSetDiagnosaToA = () => {
     if (!activeICD) return;
-    setAssess(`${activeICD.kode} - ${activeICD.nama}`);
-    onNotify('Diagnosa ICD-10 diset ke Assessment (A).', 'info');
+    const entry = `${activeICD.kode} - ${activeICD.nama}`;
+    if (parsedDiagnoses.some((d) => d.toLowerCase() === entry.toLowerCase())) {
+      onNotify(`Diagnosa ${activeICD.kode} sudah ada di Assessment (A).`, 'info');
+      return;
+    }
+    const next = [...parsedDiagnoses, entry].join('\n');
+    setAssess(next);
+    onNotify(`Diagnosa ${activeICD.kode} ditambahkan ke Assessment (A).`, 'info');
+  };
+
+  const handleRemoveDiagnosis = (target: string) => {
+    const next = parsedDiagnoses.filter((d) => d !== target).join('\n');
+    setAssess(next);
+  };
+
+  const handleSelectServiceFee = (mode: ServiceFeeType) => {
+    setJenisLayanan(mode);
+    if (mode === 'Reguler') {
+      setBiayaJasa(SERVICE_FEE_PRESETS.Reguler);
+    } else if (mode === 'Online') {
+      setBiayaJasa(SERVICE_FEE_PRESETS.Online);
+    }
+  };
+
+  const handleSelectEditServiceFee = (mode: ServiceFeeType) => {
+    setEditJenisLayanan(mode);
+    if (mode === 'Reguler') {
+      setEditBiayaJasa(SERVICE_FEE_PRESETS.Reguler);
+    } else if (mode === 'Online') {
+      setEditBiayaJasa(SERVICE_FEE_PRESETS.Online);
+    }
   };
 
   const handleSaveNewICD = () => {
@@ -565,6 +614,7 @@ export function PemeriksaanTab({
       a: assess,
       p: plan,
       labRingkas,
+      jenisLayanan,
       biayaJasa,
       resepItems: cart,
       followUpDateISO,
@@ -582,7 +632,8 @@ export function PemeriksaanTab({
       setPlan('');
       setLabs({});
       setCart([]);
-      setBiayaJasa(50000);
+      setJenisLayanan('Reguler');
+      setBiayaJasa(SERVICE_FEE_PRESETS.Reguler);
       setFollowUpDateISO('');
       setFollowUpNote('');
     }
@@ -600,7 +651,9 @@ export function PemeriksaanTab({
     setEditA(r.a || '');
     setEditP(r.p || '');
     setEditLab(r.labRingkas || '');
-    setEditBiayaJasa(r.biayaJasa != null ? r.biayaJasa : 50000);
+    const initialFee = r.biayaJasa != null ? r.biayaJasa : SERVICE_FEE_PRESETS.Reguler;
+    setEditBiayaJasa(initialFee);
+    setEditJenisLayanan(inferServiceFeeType(initialFee, r.jenisLayanan));
     setEditCart(Array.isArray(r.resepItems) ? r.resepItems.map((k) => ({ ...k })) : []);
     setEditResepText(r.resepText || '');
     setEditMedId(medicines[0] ? String(medicines[0].id) : '');
@@ -666,6 +719,7 @@ export function PemeriksaanTab({
       a: editA,
       p: editP,
       labRingkas: editLab,
+      jenisLayanan: editJenisLayanan,
       biayaJasa: editBiayaJasa,
       resepItems: editCart,
       resepText: editResepText,
@@ -1088,9 +1142,10 @@ export function PemeriksaanTab({
             <button
               type="button"
               onClick={handleSetDiagnosaToA}
-              className="rounded-md bg-[#1b6b4a] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0f4c35] whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 rounded-md bg-[#1b6b4a] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0f4c35] whitespace-nowrap shrink-0"
             >
-              Set Diagnosa ke Assessment (A)
+              <Plus className="h-3.5 w-3.5" />
+              Tambah Diagnosa ke (A)
             </button>
           </div>
         </div>
@@ -1124,15 +1179,47 @@ export function PemeriksaanTab({
             />
           </div>
           <div>
-            <label htmlFor="rmA" className={labelCls}>
-              Assessment (A) / Diagnosa *
-            </label>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label htmlFor="rmA" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Assessment (A) / Diagnosa * (bisa lebih dari 1)
+              </label>
+              {parsedDiagnoses.length > 0 && (
+                <span className="text-[11px] font-medium text-[#1b6b4a] dark:text-emerald-400 tabular-nums">
+                  {parsedDiagnoses.length} diagnosa
+                </span>
+              )}
+            </div>
+            {parsedDiagnoses.length > 0 && (
+              <div className="mb-1.5 space-y-1">
+                {parsedDiagnoses.map((d, idx) => (
+                  <div
+                    key={`${d}-${idx}`}
+                    className="flex items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50/70 px-2.5 py-1 text-xs text-slate-900 dark:border-emerald-900/70 dark:bg-emerald-950/30 dark:text-slate-100"
+                  >
+                    <span className="min-w-0 truncate">
+                      <span className="mr-1.5 font-mono text-[11px] text-[#1b6b4a] dark:text-emerald-400">
+                        {idx + 1}.
+                      </span>
+                      {d}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveDiagnosis(d)}
+                      aria-label={`Hapus diagnosa ${d}`}
+                      className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
             <textarea
               id="rmA"
-              rows={2}
+              rows={3}
               value={assess}
               onChange={(e) => setAssess(e.target.value)}
-              placeholder="Diagnosa utama / kode ICD-10 (Wajib diisi)"
+              placeholder="Satu baris per diagnosa / pilih beberapa ICD-10 di atas (Wajib diisi)"
               className={inputCls}
             />
           </div>
@@ -1322,36 +1409,83 @@ export function PemeriksaanTab({
           </div>
         </div>
 
-        {/* Biaya Jasa & Simpan */}
-        <div className="mt-5 grid grid-cols-1 gap-3.5 md:grid-cols-12 md:items-end">
-          <div className="md:col-span-4">
-            <label htmlFor="rmBiayaJasa" className={labelCls}>
-              Biaya Jasa / Pemeriksaan (Rp)
-            </label>
-            <input
-              id="rmBiayaJasa"
-              type="number"
-              min={0}
-              value={biayaJasa}
-              onChange={(e) => setBiayaJasa(Math.max(0, Number(e.target.value) || 0))}
-              className={`${inputCls} font-mono tabular-nums`}
-            />
+        {/* Biaya Jasa Pelayanan (3 opsi) & Simpan */}
+        <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
+          <div className="mb-2.5 text-xs font-bold text-slate-800 dark:text-slate-200">
+            Biaya Jasa Pelayanan
           </div>
-          <div className="md:col-span-4 pb-2 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
-            Estimasi tagihan Kasir:{' '}
-            <strong className="font-mono text-sm text-[#1b6b4a] dark:text-emerald-400">
-              {formatRupiah(biayaJasa + cartTotal)}
-            </strong>
-          </div>
-          <div className="md:col-span-4">
-            <button
-              type="button"
-              onClick={handleSaveExam}
-              className="flex h-[38px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#1b6b4a] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#0f4c35] whitespace-nowrap shrink-0"
-            >
-              <Save className="h-4 w-4" />
-              Simpan Pemeriksaan &amp; Kirim ke Kasir
-            </button>
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-12 md:items-end">
+            <div className="md:col-span-5">
+              <div className="mb-2 grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { key: 'Reguler', label: 'Reguler', sub: 'Rp 50.000' },
+                    { key: 'Online', label: 'Online', sub: 'Rp 400.000' },
+                    { key: 'Lainnya', label: 'Lainnya', sub: 'Isi manual' },
+                  ] as const
+                ).map((opt) => {
+                  const active = jenisLayanan === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => handleSelectServiceFee(opt.key)}
+                      className={`rounded-lg border px-2 py-2 text-left text-xs transition-colors ${
+                        active
+                          ? 'border-[#1b6b4a] bg-[#1b6b4a] text-white'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <div className="font-semibold leading-tight">{opt.label}</div>
+                      <div
+                        className={`mt-0.5 font-mono text-[11px] tabular-nums ${
+                          active ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {opt.sub}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <label htmlFor="rmBiayaJasa" className={labelCls}>
+                Nominal Biaya Jasa ({jenisLayanan}) — Rp
+              </label>
+              <input
+                id="rmBiayaJasa"
+                type="number"
+                min={0}
+                readOnly={jenisLayanan !== 'Lainnya'}
+                value={biayaJasa}
+                onChange={(e) => {
+                  setJenisLayanan('Lainnya');
+                  setBiayaJasa(Math.max(0, Number(e.target.value) || 0));
+                }}
+                className={`${inputCls} font-mono tabular-nums ${
+                  jenisLayanan !== 'Lainnya' ? 'bg-slate-100 dark:bg-slate-900/60' : ''
+                }`}
+              />
+            </div>
+            <div className="md:col-span-3 pb-2 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+              <div>Jasa {jenisLayanan}: <strong className="font-mono">{formatRupiah(biayaJasa)}</strong></div>
+              <div>Obat/Herbal: <strong className="font-mono">{formatRupiah(cartTotal)}</strong></div>
+              <div className="mt-1">
+                Estimasi Kasir:{' '}
+                <strong className="font-mono text-sm text-[#1b6b4a] dark:text-emerald-400">
+                  {formatRupiah(biayaJasa + cartTotal)}
+                </strong>
+              </div>
+            </div>
+            <div className="md:col-span-4">
+              <button
+                type="button"
+                onClick={handleSaveExam}
+                className="flex h-[42px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#1b6b4a] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#0f4c35] whitespace-nowrap shrink-0"
+              >
+                <Save className="h-4 w-4" />
+                Simpan Pemeriksaan &amp; Kirim ke Kasir
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1409,7 +1543,7 @@ export function PemeriksaanTab({
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-xs font-medium text-slate-900 dark:text-slate-100">
+                    <td className="px-4 py-3 text-xs font-medium text-slate-900 dark:text-slate-100 whitespace-pre-line">
                       {r.a || '-'}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 max-w-[240px]">
@@ -1700,11 +1834,11 @@ export function PemeriksaanTab({
             </div>
             <div>
               <label htmlFor="editRMA" className={labelCls}>
-                Assessment (A) / Diagnosa *
+                Assessment (A) / Diagnosa * (1 baris per diagnosa)
               </label>
               <textarea
                 id="editRMA"
-                rows={2}
+                rows={3}
                 value={editA}
                 onChange={(e) => setEditA(e.target.value)}
                 className={inputCls}
@@ -1738,25 +1872,56 @@ export function PemeriksaanTab({
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end">
-            <div>
-              <label htmlFor="editRMBiayaJasa" className={labelCls}>
-                Biaya Jasa / Pemeriksaan (Rp)
-              </label>
-              <input
-                id="editRMBiayaJasa"
-                type="number"
-                min={0}
-                value={editBiayaJasa}
-                onChange={(e) =>
-                  setEditBiayaJasa(Math.max(0, Number(e.target.value) || 0))
-                }
-                className={`${inputCls} font-mono tabular-nums`}
-              />
+          <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50">
+            <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Biaya Jasa Pelayanan
             </div>
-            <p className="pb-1 text-xs text-slate-500 dark:text-slate-400">
-              Perubahan jumlah obat otomatis menyesuaikan stok dan menyinkronkan tagihan di Kasir.
-            </p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { key: 'Reguler', label: 'Reguler (Rp 50.000)' },
+                  { key: 'Online', label: 'Online (Rp 400.000)' },
+                  { key: 'Lainnya', label: 'Lainnya (Manual)' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => handleSelectEditServiceFee(opt.key)}
+                  className={`rounded-md border px-2 py-1.5 text-xs font-semibold transition-colors ${
+                    editJenisLayanan === opt.key
+                      ? 'border-[#1b6b4a] bg-[#1b6b4a] text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end">
+              <div>
+                <label htmlFor="editRMBiayaJasa" className={labelCls}>
+                  Nominal Jasa ({editJenisLayanan}) — Rp
+                </label>
+                <input
+                  id="editRMBiayaJasa"
+                  type="number"
+                  min={0}
+                  readOnly={editJenisLayanan !== 'Lainnya'}
+                  value={editBiayaJasa}
+                  onChange={(e) => {
+                    setEditJenisLayanan('Lainnya');
+                    setEditBiayaJasa(Math.max(0, Number(e.target.value) || 0));
+                  }}
+                  className={`${inputCls} font-mono tabular-nums ${
+                    editJenisLayanan !== 'Lainnya' ? 'bg-slate-100 dark:bg-slate-900/60' : ''
+                  }`}
+                />
+              </div>
+              <p className="pb-1 text-xs text-slate-500 dark:text-slate-400">
+                Perubahan biaya jasa atau obat otomatis menyesuaikan stok dan menyinkronkan tagihan di Kasir.
+              </p>
+            </div>
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50">

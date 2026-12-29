@@ -9,6 +9,7 @@ import {
   Patient,
   PaymentMethod,
   PrescriptionItem,
+  ServiceFeeType,
   StaffUser,
   ToastMessage,
   ToastType,
@@ -25,6 +26,7 @@ import {
   generateNextNota,
   generateNextObatKode,
   getTodayISO,
+  inferServiceFeeType,
   normalizeDatabase,
 } from '../utils';
 
@@ -218,6 +220,26 @@ export function useClinicStore() {
     return true;
   }, [currentUser, showToast]);
 
+  const resetOperationalData = useCallback(() => {
+    if (currentUser?.role !== 'Admin') {
+      showToast('Hanya Admin yang dapat mereset data antrean, kasir, dan keuangan.', 'error');
+      return false;
+    }
+    setDb((prev) => ({
+      ...prev,
+      antrean: [],
+      calledQueueId: null,
+      calledAt: '',
+      transaksi: [],
+      rm: prev.rm.map((r) => ({ ...r, trxId: undefined })),
+    }));
+    showToast(
+      'Data antrean, kasir, dan keuangan berhasil direset. Data pasien & stok obat tetap tersimpan.',
+      'success'
+    );
+    return true;
+  }, [currentUser, showToast]);
+
   // --- User Management (Admin only) ---
   const addUser = useCallback(
     (payload: { nama: string; role: UserRole; username: string; pin: string }) => {
@@ -389,6 +411,7 @@ export function useClinicStore() {
               jk: payload.jk,
               hp: payload.hp.trim(),
               alamat: payload.alamat.trim(),
+              alamat2: (payload.alamat2 || '').trim(),
               alamatDetail: (payload.alamatDetail || '').trim(),
               desa: desaNormalized,
               kodePos: (payload.kodePos || '').replace(/\D/g, '').slice(0, 5),
@@ -408,6 +431,7 @@ export function useClinicStore() {
             jk: payload.jk,
             hp: payload.hp.trim(),
             alamat: payload.alamat.trim(),
+            alamat2: (payload.alamat2 || '').trim(),
             alamatDetail: (payload.alamatDetail || '').trim(),
             desa: desaNormalized,
             kodePos: (payload.kodePos || '').replace(/\D/g, '').slice(0, 5),
@@ -773,6 +797,7 @@ export function useClinicStore() {
       a: string;
       p: string;
       labRingkas: string;
+      jenisLayanan?: ServiceFeeType;
       biayaJasa: number;
       resepItems: PrescriptionItem[];
       followUpDateISO?: string;
@@ -804,6 +829,7 @@ export function useClinicStore() {
       const tglISO = payload.isoDate || getTodayISO();
       const tglLabel = formatISOToID(tglISO);
       const biayaJasa = Math.max(0, Number(payload.biayaJasa) || 0);
+      const jenisLayanan = inferServiceFeeType(biayaJasa, payload.jenisLayanan);
       const cleanItems = payload.resepItems.map((k) => ({
         ...k,
         sub: (Number(k.harga) || 0) * (Number(k.qty) || 0),
@@ -839,6 +865,7 @@ export function useClinicStore() {
           a: diagnosa,
           p: payload.p.trim(),
           labRingkas: payload.labRingkas.trim(),
+          jenisLayanan,
           biayaJasa,
           resepItems: cleanItems,
           resepText,
@@ -856,9 +883,10 @@ export function useClinicStore() {
           pasienNoRM: ant.noRM,
           nama: ant.nama,
           hp: ant.hp || '',
-          rincian: `Jasa ${formatRupiah(biayaJasa)}${resepText ? ' | Obat: ' + resepText : ''}`,
+          rincian: `Jasa ${jenisLayanan} ${formatRupiah(biayaJasa)}${resepText ? ' | Obat: ' + resepText : ''}`,
           obatIds: cleanItems.map((k) => k.id),
           resepItems: cleanItems,
+          jenisLayanan,
           biayaJasa,
           subtotal,
           diskon: 0,
@@ -902,6 +930,7 @@ export function useClinicStore() {
       a: string;
       p: string;
       labRingkas: string;
+      jenisLayanan?: ServiceFeeType;
       biayaJasa: number;
       resepItems: PrescriptionItem[];
       resepText: string;
@@ -953,6 +982,7 @@ export function useClinicStore() {
       const tglISO = payload.isoDate || getTodayISO();
       const tglLabel = formatISOToID(tglISO);
       const biayaJasa = Math.max(0, Number(payload.biayaJasa) || 0);
+      const jenisLayanan = inferServiceFeeType(biayaJasa, payload.jenisLayanan);
       const totalObat = cleanItems.reduce((sum, k) => sum + k.sub, 0);
       const newSubtotal = biayaJasa + totalObat;
       const resepText = payload.resepText.trim();
@@ -979,6 +1009,7 @@ export function useClinicStore() {
                 a: diagnosa,
                 p: payload.p.trim(),
                 labRingkas: payload.labRingkas.trim(),
+                jenisLayanan,
                 biayaJasa,
                 resepItems: cleanItems,
                 resepText,
@@ -1004,12 +1035,13 @@ export function useClinicStore() {
             ...t,
             isoDate: tglISO,
             tgl: tglLabel,
+            jenisLayanan,
             biayaJasa,
             resepItems: cleanItems,
             obatIds: cleanItems.map((k) => k.id),
             subtotal: newSubtotal,
             total: Math.max(0, newSubtotal - diskon),
-            rincian: `Jasa ${formatRupiah(biayaJasa)}${resepText ? ' | Obat: ' + resepText : ''}`,
+            rincian: `Jasa ${jenisLayanan} ${formatRupiah(biayaJasa)}${resepText ? ' | Obat: ' + resepText : ''}`,
           };
         });
 
@@ -1124,6 +1156,7 @@ export function useClinicStore() {
     toggleTheme,
     restoreDatabase,
     resetToSeedData,
+    resetOperationalData,
     addUser,
     updateUser,
     deleteUser,

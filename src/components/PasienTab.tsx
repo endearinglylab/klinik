@@ -6,6 +6,7 @@ import {
   FileDown,
   FileText,
   Pencil,
+  Plus,
   Printer,
   RotateCcw,
   Save,
@@ -22,12 +23,15 @@ import {
   ReferralLetterData,
   SickLeaveLetterData,
   StaffUser,
+  Transaction,
 } from '../types';
 import {
   downloadTextFile,
   escapeCSV,
   extractDesaName,
   formatRegionName,
+  formatRupiah,
+  getRecordCostSummary,
   getTodayISO,
   toTitleCase,
 } from '../utils';
@@ -87,6 +91,7 @@ interface PasienTabProps {
   currentUser: StaffUser;
   patients: Patient[];
   records: MedicalRecord[];
+  transactions: Transaction[];
   onSavePatient: (
     payload: Omit<Patient, 'id' | 'noRM'> & { id?: number },
     alsoQueue: boolean
@@ -103,6 +108,7 @@ export function PasienTab({
   currentUser,
   patients,
   records,
+  transactions,
   onSavePatient,
   onDeletePatient,
   onPrint,
@@ -118,6 +124,8 @@ export function PasienTab({
   const [hp, setHp] = useState('');
   const [alamatDetail, setAlamatDetail] = useState('');
   const [alamat, setAlamat] = useState('');
+  const [alamat2, setAlamat2] = useState('');
+  const [showAlamat2, setShowAlamat2] = useState(false);
   const [desaManual, setDesaManual] = useState('');
   const [kodePos, setKodePos] = useState('');
   const [kodePosAuto, setKodePosAuto] = useState(false);
@@ -536,6 +544,8 @@ export function PasienTab({
     setHp('');
     setAlamatDetail('');
     setAlamat('');
+    setAlamat2('');
+    setShowAlamat2(false);
     setDesaManual('');
     setKodePos('');
     setKodePosAuto(false);
@@ -573,6 +583,7 @@ export function PasienTab({
         jk,
         hp,
         alamat: combinedAlamat,
+        alamat2: alamat2.trim(),
         alamatDetail: detailClean,
         desa: desaManual.trim() || extractDesaName({ desa: '', alamat: combinedAlamat }),
         kodePos: cleanPos,
@@ -597,6 +608,8 @@ export function PasienTab({
     setHp(p.hp || '');
     setAlamatDetail(p.alamatDetail || '');
     setAlamat(p.alamat || '');
+    setAlamat2(p.alamat2 || '');
+    setShowAlamat2(Boolean(p.alamat2 && p.alamat2.trim()));
     setDesaManual(extractDesaName(p));
     setKodePos((p.kodePos || '').replace(/\D/g, '').slice(0, 5));
     setKodePosAuto(false);
@@ -619,7 +632,8 @@ export function PasienTab({
         p.nama.toLowerCase().includes(q) ||
         p.nik.toLowerCase().includes(q) ||
         p.noRM.toLowerCase().includes(q) ||
-        p.alamat.toLowerCase().includes(q)
+        p.alamat.toLowerCase().includes(q) ||
+        (p.alamat2 || '').toLowerCase().includes(q)
     );
   }, [patients, searchQuery]);
 
@@ -863,6 +877,49 @@ export function PasienTab({
             </div>
           </div>
 
+          {/* Alamat Kedua (Opsional) */}
+          <div className="pt-1">
+            {!showAlamat2 ? (
+              <button
+                type="button"
+                onClick={() => setShowAlamat2(true)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#1b6b4a] hover:underline dark:text-emerald-400"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Tambah Alamat Kedua (Opsional)
+              </button>
+            ) : (
+              <div className="rounded-lg border border-dashed border-slate-300 bg-white/70 p-3 dark:border-slate-700 dark:bg-slate-900/60">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="pAlamat2"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    Alamat Kedua / Domisili Lain (Opsional)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAlamat2('');
+                      setShowAlamat2(false);
+                    }}
+                    className="text-[11px] font-medium text-red-600 hover:underline dark:text-red-400"
+                  >
+                    Hapus alamat kedua
+                  </button>
+                </div>
+                <input
+                  id="pAlamat2"
+                  type="text"
+                  value={alamat2}
+                  onChange={(e) => setAlamat2(e.target.value)}
+                  placeholder="Contoh: Alamat kantor, kos, atau rumah kedua"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1b6b4a] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                />
+              </div>
+            )}
+          </div>
+
           {manualMode ? (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <div>
@@ -1068,10 +1125,10 @@ export function PasienTab({
               <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
                 <th className="px-5 py-3">No. RM</th>
                 <th className="px-4 py-3">NIK</th>
-                <th className="px-4 py-3">Nama</th>
+                <th className="px-4 py-3">Nama &amp; Ringkasan Terakhir</th>
                 <th className="px-4 py-3">JK / Umur</th>
                 <th className="px-4 py-3">No. HP</th>
-                <th className="px-4 py-3">Desa</th>
+                <th className="px-4 py-3">Alamat / Desa</th>
                 <th className="px-5 py-3 text-right">Aksi</th>
               </tr>
             </thead>
@@ -1085,18 +1142,23 @@ export function PasienTab({
                   </td>
                 </tr>
               ) : (
-                filteredPatients.map((p) => (
+                filteredPatients.map((p) => {
+                  const latestRecord = records.find((r) => r.noRM === p.noRM);
+                  const latestCost = latestRecord
+                    ? getRecordCostSummary(latestRecord, transactions)
+                    : null;
+                  return (
                   <tr
                     key={p.id}
                     className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
                   >
-                    <td className="px-5 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                    <td className="px-5 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums align-top">
                       {p.noRM}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                    <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums align-top">
                       {p.nik || '-'}
                     </td>
-                    <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
+                    <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100 align-top">
                       <div>{p.nama}</div>
                       {(p.golDarah || p.alergi) && (
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] font-normal">
@@ -1112,22 +1174,55 @@ export function PasienTab({
                           )}
                         </div>
                       )}
+                      {latestRecord && latestCost && (
+                        <div className="mt-1 space-y-0.5 border-l-2 border-[#1b6b4a]/30 pl-2 text-[11px] font-normal leading-snug text-slate-600 dark:text-slate-400">
+                          <div>
+                            <span className="font-semibold text-slate-700 dark:text-slate-300">Keluhan:</span>{' '}
+                            {latestRecord.s
+                              ? latestRecord.s.replace(/\n/g, ' ').slice(0, 70) +
+                                (latestRecord.s.length > 70 ? '...' : '')
+                              : '-'}
+                          </div>
+                          <div>
+                            <span className="font-semibold text-slate-700 dark:text-slate-300">Vital:</span>{' '}
+                            TD {latestRecord.tensi || '-'} · TB {latestRecord.tb || '-'} · BB {latestRecord.bb || '-'}
+                          </div>
+                          <div>
+                            <span className="font-semibold text-slate-700 dark:text-slate-300">Resep:</span>{' '}
+                            {latestRecord.resepText || '-'}
+                          </div>
+                          <div className="tabular-nums">
+                            <span className="font-semibold text-slate-700 dark:text-slate-300">Biaya:</span>{' '}
+                            <span className="font-mono font-semibold text-[#1b6b4a] dark:text-emerald-400">
+                              {formatRupiah(latestCost.total)}
+                            </span>{' '}
+                            <span className="text-slate-400">
+                              ({latestCost.jenisLayanan}{latestCost.status ? ` · ${latestCost.status}` : ''})
+                            </span>
+                          </div>
+                        </div>
+                      )}
                     </td>
-                    <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                    <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap align-top">
                       {p.jk} / {p.umur || '-'}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                    <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums align-top">
                       {p.hp || '-'}
                     </td>
-                    <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300" title={p.alamat}>
+                    <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300 align-top" title={[p.alamat, p.alamat2].filter(Boolean).join(' | ')}>
                       <div>{extractDesaName(p)}</div>
                       {p.kodePos && (
                         <div className="font-mono text-[11px] text-slate-400 tabular-nums">
                           {p.kodePos}
                         </div>
                       )}
+                      {p.alamat2 && (
+                        <div className="mt-0.5 text-[11px] text-[#1b6b4a] dark:text-emerald-400">
+                          + Alamat 2
+                        </div>
+                      )}
                     </td>
-                    <td className="px-5 py-3 text-right">
+                    <td className="px-5 py-3 text-right align-top">
                       <div className="inline-flex items-center justify-end gap-1">
                         <button
                           type="button"
@@ -1173,7 +1268,8 @@ export function PasienTab({
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -1287,6 +1383,7 @@ export function PasienTab({
                   patient: historyPatient,
                   noRM,
                   records: historyRecords,
+                  transactions,
                 });
               }}
               className="rounded-lg bg-[#1b6b4a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0f4c35]"
@@ -1296,10 +1393,30 @@ export function PasienTab({
           </>
         }
       >
-        <div className="mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
-          <strong>No. RM:</strong> <span className="font-mono">{historyPatientNoRM}</span> ·{' '}
-          <strong>NIK:</strong> <span className="font-mono">{historyPatient?.nik || '-'}</span> ·{' '}
-          <strong>Total Kunjungan:</strong> {historyRecords.length}x
+        <div className="mb-3 space-y-1 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
+          <div>
+            <strong>No. RM:</strong> <span className="font-mono">{historyPatientNoRM}</span> ·{' '}
+            <strong>NIK:</strong> <span className="font-mono">{historyPatient?.nik || '-'}</span> ·{' '}
+            <strong>Total Kunjungan:</strong> {historyRecords.length}x
+          </div>
+          {historyPatient?.alamat && (
+            <div>
+              <strong>Alamat 1:</strong> {historyPatient.alamat}
+            </div>
+          )}
+          {historyPatient?.alamat2 && (
+            <div>
+              <strong>Alamat 2:</strong> {historyPatient.alamat2}
+            </div>
+          )}
+          {(historyPatient?.golDarah || historyPatient?.alergi) && (
+            <div>
+              <strong>Gol. Darah:</strong> {historyPatient.golDarah || '-'} ·{' '}
+              <span className={historyPatient.alergi ? 'font-semibold text-red-600 dark:text-red-400' : ''}>
+                <strong>Alergi:</strong> {historyPatient.alergi || 'Tidak ada catatan'}
+              </span>
+            </div>
+          )}
         </div>
         {historyRecords.length === 0 ? (
           <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
@@ -1307,45 +1424,55 @@ export function PasienTab({
           </p>
         ) : (
           <div className="space-y-3">
-            {historyRecords.map((r, i) => (
-              <div
-                key={r.id}
-                className="rounded-lg border border-slate-200 p-3.5 text-xs leading-relaxed dark:border-slate-800"
-              >
-                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-[#1b6b4a] dark:text-emerald-400 tabular-nums">
-                    #{historyRecords.length - i} — {r.tgl}
-                  </span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-100">
-                    {r.a || 'Tanpa Diagnosa'}
-                  </span>
+            {historyRecords.map((r, i) => {
+              const cost = getRecordCostSummary(r, transactions);
+              return (
+                <div
+                  key={r.id}
+                  className="rounded-lg border border-slate-200 p-3.5 text-xs leading-relaxed dark:border-slate-800"
+                >
+                  <div className="mb-1.5 flex flex-wrap items-start justify-between gap-2">
+                    <span className="font-semibold text-[#1b6b4a] dark:text-emerald-400 tabular-nums">
+                      #{historyRecords.length - i} — {r.tgl}
+                    </span>
+                    <span className="whitespace-pre-line text-right font-semibold text-slate-800 dark:text-slate-100">
+                      {r.a || 'Tanpa Diagnosa'}
+                    </span>
+                  </div>
+                  <div className="text-slate-600 dark:text-slate-300">
+                    <strong>Keluhan (S):</strong> {r.s ? r.s.replace(/\n/g, ' ') : '-'}
+                  </div>
+                  <div className="text-slate-600 dark:text-slate-300">
+                    <strong>Tanda Vital:</strong> TD {r.tensi || '-'} · TB {r.tb || '-'} cm · BB{' '}
+                    {r.bb || '-'} kg
+                  </div>
+                  {r.labRingkas && (
+                    <div className="text-slate-600 dark:text-slate-300">
+                      <strong>Lab:</strong> {r.labRingkas}
+                    </div>
+                  )}
+                  {r.p && (
+                    <div className="text-slate-600 dark:text-slate-300">
+                      <strong>Plan (P):</strong> {r.p}
+                    </div>
+                  )}
+                  <div className="text-slate-600 dark:text-slate-300">
+                    <strong>Resep:</strong> {r.resepText || '-'}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-slate-200 pt-1.5 text-slate-700 dark:border-slate-800 dark:text-slate-200 tabular-nums">
+                    <span>
+                      <strong>Biaya:</strong> Jasa {cost.jenisLayanan} ({formatRupiah(cost.biayaJasa)})
+                      {cost.biayaObat > 0 ? ` + Obat ${formatRupiah(cost.biayaObat)}` : ''}
+                      {cost.diskon > 0 ? ` - Diskon ${formatRupiah(cost.diskon)}` : ''}
+                    </span>
+                    <span className="font-mono font-bold text-[#1b6b4a] dark:text-emerald-400">
+                      {formatRupiah(cost.total)}
+                      {cost.status ? ` (${cost.status})` : ''}
+                    </span>
+                  </div>
                 </div>
-                <div className="text-slate-600 dark:text-slate-300">
-                  <strong>Tanda Vital:</strong> TD {r.tensi || '-'} · TB {r.tb || '-'} cm · BB{' '}
-                  {r.bb || '-'} kg
-                </div>
-                {r.s && (
-                  <div className="text-slate-600 dark:text-slate-300">
-                    <strong>Keluhan (S):</strong> {r.s.replace(/\n/g, ' ')}
-                  </div>
-                )}
-                {r.labRingkas && (
-                  <div className="text-slate-600 dark:text-slate-300">
-                    <strong>Lab:</strong> {r.labRingkas}
-                  </div>
-                )}
-                {r.p && (
-                  <div className="text-slate-600 dark:text-slate-300">
-                    <strong>Plan (P):</strong> {r.p}
-                  </div>
-                )}
-                {r.resepText && (
-                  <div className="text-slate-600 dark:text-slate-300">
-                    <strong>Resep:</strong> {r.resepText}
-                  </div>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Modal>
