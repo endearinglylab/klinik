@@ -141,8 +141,7 @@ export function useClinicStore() {
     showToast('Anda telah keluar dari sistem.', 'info');
   }, [showToast]);
 
-  const canManageObat =
-    currentUser?.role === 'Admin' || currentUser?.role === 'Apoteker';
+  const canManageObat = currentUser?.role === 'Admin';
   const canEditRM =
     currentUser?.role === 'Admin' || currentUser?.role === 'Dokter';
   const isAdmin = currentUser?.role === 'Admin';
@@ -715,7 +714,7 @@ export function useClinicStore() {
       stok: number;
     }): boolean => {
       if (!canManageObat) {
-        showToast('Hanya Admin dan Apoteker yang dapat mengelola stok obat.', 'error');
+        showToast('Hanya Admin yang dapat mengelola stok obat.', 'error');
         return false;
       }
       const nama = payload.nama.trim();
@@ -765,7 +764,7 @@ export function useClinicStore() {
   const addMedicineStock = useCallback(
     (id: number, qty: number): boolean => {
       if (!canManageObat) {
-        showToast('Hanya Admin dan Apoteker yang dapat menambah stok.', 'error');
+        showToast('Hanya Admin yang dapat menambah stok.', 'error');
         return false;
       }
       const addQty = Math.floor(Number(qty) || 0);
@@ -793,7 +792,7 @@ export function useClinicStore() {
   const deleteMedicine = useCallback(
     (id: number): boolean => {
       if (!canManageObat) {
-        showToast('Hanya Admin dan Apoteker yang dapat menghapus stok.', 'error');
+        showToast('Hanya Admin yang dapat menghapus stok.', 'error');
         return false;
       }
       const used = db.transaksi.some((t) => (t.obatIds || []).includes(id));
@@ -824,8 +823,8 @@ export function useClinicStore() {
       harga: number;
       keterangan?: string;
     }): { ok: boolean; item?: ProcedureItem } => {
-      if (!canEditRM) {
-        showToast('Hanya Admin dan Dokter yang dapat mengelola katalog tindakan.', 'error');
+      if (!isAdmin) {
+        showToast('Hanya Admin yang dapat mengelola katalog tindakan.', 'error');
         return { ok: false };
       }
       const nama = payload.nama.trim();
@@ -891,13 +890,13 @@ export function useClinicStore() {
       );
       return { ok: true, item: savedItem };
     },
-    [canEditRM, db.tindakan, showToast]
+    [isAdmin, db.tindakan, showToast]
   );
 
   const deleteProcedure = useCallback(
     (id: number): boolean => {
-      if (!canEditRM) {
-        showToast('Hanya Admin dan Dokter yang dapat menghapus katalog tindakan.', 'error');
+      if (!isAdmin) {
+        showToast('Hanya Admin yang dapat menghapus katalog tindakan.', 'error');
         return false;
       }
       setDb((prev) => ({
@@ -907,7 +906,7 @@ export function useClinicStore() {
       showToast('Tindakan dihapus dari katalog.', 'info');
       return true;
     },
-    [canEditRM, showToast]
+    [isAdmin, showToast]
   );
 
   // --- Medical Record & Billing Sync ---

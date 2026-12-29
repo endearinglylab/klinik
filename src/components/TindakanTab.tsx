@@ -265,7 +265,7 @@ export function TindakanTab({
         </div>
       ) : (
         <div className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
-          Mode lihat saja. Penambahan, perubahan, dan penghapusan katalog tindakan dilakukan oleh <strong>Admin</strong> atau <strong>Dokter</strong>.
+          Mode lihat saja. Penambahan, perubahan, dan penghapusan katalog tindakan hanya dilakukan oleh <strong>Admin</strong>.
         </div>
       )}
 
@@ -392,12 +392,12 @@ export function TindakanTab({
       </div>
 
       <ConfirmModal
-        open={Boolean(deleteTarget)}
+        open={canManage && Boolean(deleteTarget)}
         title="Hapus Tindakan dari Katalog"
         description={`Yakin ingin menghapus tindakan "${deleteTarget?.nama}"? Riwayat rekam medis lama tetap aman.`}
         confirmLabel="Ya, Hapus"
         onConfirm={() => {
-          if (deleteTarget) onDeleteProcedure(deleteTarget.id);
+          if (canManage && deleteTarget) onDeleteProcedure(deleteTarget.id);
           setDeleteTarget(null);
         }}
         onCancel={() => setDeleteTarget(null)}

@@ -415,7 +415,7 @@ export default function App() {
           <TindakanTab
             procedures={store.db.tindakan}
             records={store.db.rm}
-            canManage={store.canEditRM}
+            canManage={store.isAdmin}
             onSaveProcedure={store.saveProcedure}
             onDeleteProcedure={store.deleteProcedure}
           />

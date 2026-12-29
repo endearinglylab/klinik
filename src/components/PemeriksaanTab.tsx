@@ -524,7 +524,7 @@ export function PemeriksaanTab({
     let id = Date.now();
     let kode = 'MANUAL';
     let kategori = 'Tindakan Medis';
-    if (customProcSaveCatalog && canEditRM) {
+    if (customProcSaveCatalog && isAdmin) {
       const res = onSaveProcedure({
         nama,
         kategori: 'Cek Lab Cepat',
@@ -1588,7 +1588,7 @@ export function PemeriksaanTab({
                   />
                 </div>
                 <div className="sm:col-span-2 flex items-center pb-2">
-                  {canEditRM && (
+                  {isAdmin && (
                     <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
                       <input
                         type="checkbox"

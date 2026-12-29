@@ -187,8 +187,8 @@ export function ObatTab({
         <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-5 py-3.5 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
           <Lock className="h-4 w-4 shrink-0 text-slate-400" />
           <span>
-            Mode Baca Saja: Hanya <strong>Admin</strong> dan <strong>Apoteker</strong> yang
-            dapat menambah, mengedit, atau menghapus stok obat.
+            Mode Baca Saja: Hanya <strong>Admin</strong> yang dapat menambah, mengedit,
+            atau menghapus stok obat.
           </span>
         </div>
       )}
@@ -321,7 +321,7 @@ export function ObatTab({
 
       {/* Modal Tambah Stok */}
       <Modal
-        open={Boolean(stockTarget)}
+        open={canManage && Boolean(stockTarget)}
         onClose={() => setStockTarget(null)}
         title={`Tambah Stok: ${stockTarget?.nama || ''}`}
         maxWidth="max-w-sm"
@@ -362,11 +362,11 @@ export function ObatTab({
       </Modal>
 
       <ConfirmModal
-        open={Boolean(deleteTarget)}
+        open={canManage && Boolean(deleteTarget)}
         title="Hapus Item Obat"
         description={`Yakin ingin menghapus "${deleteTarget?.nama}" (${deleteTarget?.kode}) dari daftar stok?`}
         onConfirm={() => {
-          if (deleteTarget) onDeleteMedicine(deleteTarget.id);
+          if (canManage && deleteTarget) onDeleteMedicine(deleteTarget.id);
         }}
         onCancel={() => setDeleteTarget(null)}
       />
