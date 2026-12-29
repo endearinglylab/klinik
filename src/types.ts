@@ -40,6 +40,7 @@ export interface Patient {
   alamat: string;
   alamatDetail?: string;
   desa?: string;
+  kodePos?: string;
   golDarah?: string;
   alergi?: string;
 }
@@ -72,6 +73,7 @@ export interface ICD10Item {
   kode: string;
   nama: string;
   pertanyaan: string[];
+  pertanyaanWajib?: string[];
 }
 
 export interface PrescriptionItem {

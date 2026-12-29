@@ -51,18 +51,34 @@ import { ConfirmModal, Modal } from './Modal';
 interface RegionItem {
   id: string;
   name: string;
+  postal_code?: string;
 }
 
-const WILAYAH_API = 'https://www.emsifa.com/api-wilayah-indonesia/api';
+const WILAYAH_API = 'https://www.emsifa.com/api-wilayah-indonesia/v2';
 const regionCache = new Map<string, RegionItem[]>();
 
 async function fetchRegions(path: string): Promise<RegionItem[]> {
   if (regionCache.has(path)) return regionCache.get(path)!;
   const res = await fetch(`${WILAYAH_API}/${path}`);
   if (!res.ok) throw new Error('Gagal memuat wilayah');
-  const data = (await res.json()) as RegionItem[];
-  regionCache.set(path, data);
-  return data;
+  const json = (await res.json()) as { data?: RegionItem[] } | RegionItem[];
+  const list = Array.isArray(json)
+    ? json
+    : Array.isArray(json?.data)
+      ? json.data
+      : [];
+  regionCache.set(path, list);
+  return list;
+}
+
+function appendPostalCodeToAddress(address: string, kodePos: string): string {
+  const cleanPos = kodePos.replace(/\D/g, '').slice(0, 5);
+  const stripped = address
+    .replace(/,?\s*Kode Pos\s+\d{4,6}/gi, '')
+    .trim()
+    .replace(/,\s*$/, '');
+  if (!cleanPos) return stripped;
+  return stripped ? `${stripped}, Kode Pos ${cleanPos}` : `Kode Pos ${cleanPos}`;
 }
 
 interface PasienTabProps {
@@ -103,6 +119,8 @@ export function PasienTab({
   const [alamatDetail, setAlamatDetail] = useState('');
   const [alamat, setAlamat] = useState('');
   const [desaManual, setDesaManual] = useState('');
+  const [kodePos, setKodePos] = useState('');
+  const [kodePosAuto, setKodePosAuto] = useState(false);
   const [golDarah, setGolDarah] = useState('');
   const [alergi, setAlergi] = useState('');
   const [manualMode, setManualMode] = useState(false);
@@ -372,7 +390,8 @@ export function PasienTab({
     pKec: string,
     pDesa: string,
     pRt: string,
-    pRw: string
+    pRw: string,
+    pKodePos: string
   ) => {
     const provName = formatRegionName(
       provinces.find((x) => x.id === pProv)?.name || ''
@@ -386,6 +405,7 @@ export function PasienTab({
     const desaName = formatRegionName(
       villages.find((x) => x.id === pDesa)?.name || ''
     );
+    const cleanPos = pKodePos.replace(/\D/g, '').slice(0, 5);
     const parts: string[] = [];
     if (pDetail.trim()) parts.push(pDetail.trim());
     if (desaName) parts.push(`Desa ${desaName}`);
@@ -393,9 +413,12 @@ export function PasienTab({
     if (kecName) parts.push(`Kec. ${kecName}`);
     if (kabName) parts.push(kabName);
     if (provName) parts.push(provName);
+    if (cleanPos) parts.push(`Kode Pos ${cleanPos}`);
     if (parts.length > 0) {
       setAlamat(parts.join(', '));
       if (desaName) setDesaManual(desaName);
+    } else {
+      setAlamat('');
     }
   };
 
@@ -404,6 +427,8 @@ export function PasienTab({
     setKabId('');
     setKecId('');
     setDesaId('');
+    setKodePos('');
+    setKodePosAuto(false);
     setRegencies([]);
     setDistricts([]);
     setVillages([]);
@@ -422,6 +447,8 @@ export function PasienTab({
     setKabId(val);
     setKecId('');
     setDesaId('');
+    setKodePos('');
+    setKodePosAuto(false);
     setDistricts([]);
     setVillages([]);
     if (!val) return;
@@ -437,6 +464,8 @@ export function PasienTab({
   const handleKecChange = async (val: string) => {
     setKecId(val);
     setDesaId('');
+    setKodePos('');
+    setKodePosAuto(false);
     setVillages([]);
     if (!val) return;
     try {
@@ -450,30 +479,47 @@ export function PasienTab({
 
   const handleDesaChange = (val: string) => {
     setDesaId(val);
-    buildAddress(alamatDetail, provId, kabId, kecId, val, rt, rw);
+    const chosen = villages.find((v) => v.id === val);
+    const autoPos = (chosen?.postal_code || '').replace(/\D/g, '').slice(0, 5);
+    setKodePos(autoPos);
+    setKodePosAuto(Boolean(autoPos));
+    buildAddress(alamatDetail, provId, kabId, kecId, val, rt, rw, autoPos);
   };
 
   const handleRtChange = (raw: string) => {
     const clean = raw.replace(/\D/g, '').slice(0, 3);
     setRt(clean);
-    if (!manualMode && (desaId || alamatDetail.trim())) {
-      buildAddress(alamatDetail, provId, kabId, kecId, desaId, clean, rw);
+    if (!manualMode && (desaId || alamatDetail.trim() || kodePos)) {
+      buildAddress(alamatDetail, provId, kabId, kecId, desaId, clean, rw, kodePos);
     }
   };
 
   const handleRwChange = (raw: string) => {
     const clean = raw.replace(/\D/g, '').slice(0, 3);
     setRw(clean);
-    if (!manualMode && (desaId || alamatDetail.trim())) {
-      buildAddress(alamatDetail, provId, kabId, kecId, desaId, rt, clean);
+    if (!manualMode && (desaId || alamatDetail.trim() || kodePos)) {
+      buildAddress(alamatDetail, provId, kabId, kecId, desaId, rt, clean, kodePos);
+    }
+  };
+
+  const handleKodePosChange = (raw: string) => {
+    const clean = raw.replace(/\D/g, '').slice(0, 5);
+    setKodePos(clean);
+    setKodePosAuto(false);
+    if (!manualMode) {
+      if (desaId || provId || kabId || kecId || rt || rw || alamatDetail.trim() || clean) {
+        buildAddress(alamatDetail, provId, kabId, kecId, desaId, rt, rw, clean);
+      } else {
+        setAlamat('');
+      }
     }
   };
 
   const handleAlamatDetailChange = (val: string) => {
     setAlamatDetail(val);
     if (!manualMode) {
-      if (desaId || provId || kabId || kecId || rt || rw || val.trim()) {
-        buildAddress(val, provId, kabId, kecId, desaId, rt, rw);
+      if (desaId || provId || kabId || kecId || rt || rw || val.trim() || kodePos) {
+        buildAddress(val, provId, kabId, kecId, desaId, rt, rw, kodePos);
       } else {
         setAlamat('');
       }
@@ -491,6 +537,8 @@ export function PasienTab({
     setAlamatDetail('');
     setAlamat('');
     setDesaManual('');
+    setKodePos('');
+    setKodePosAuto(false);
     setGolDarah('');
     setAlergi('');
     setProvId('');
@@ -507,10 +555,14 @@ export function PasienTab({
   const handleSave = (alsoQueue: boolean) => {
     const detailClean = alamatDetail.trim();
     const alamatBase = alamat.trim();
-    const combinedAlamat =
+    const cleanPos = kodePos.replace(/\D/g, '').slice(0, 5);
+    const mergedDetail =
       detailClean && !alamatBase.toLowerCase().includes(detailClean.toLowerCase())
         ? [detailClean, alamatBase].filter(Boolean).join(', ')
         : alamatBase;
+    const combinedAlamat = cleanPos
+      ? appendPostalCodeToAddress(mergedDetail, cleanPos)
+      : mergedDetail;
 
     const res = onSavePatient(
       {
@@ -523,6 +575,7 @@ export function PasienTab({
         alamat: combinedAlamat,
         alamatDetail: detailClean,
         desa: desaManual.trim() || extractDesaName({ desa: '', alamat: combinedAlamat }),
+        kodePos: cleanPos,
         golDarah,
         alergi,
       },
@@ -545,6 +598,8 @@ export function PasienTab({
     setAlamatDetail(p.alamatDetail || '');
     setAlamat(p.alamat || '');
     setDesaManual(extractDesaName(p));
+    setKodePos((p.kodePos || '').replace(/\D/g, '').slice(0, 5));
+    setKodePosAuto(false);
     setGolDarah(p.golDarah || '');
     setAlergi(p.alergi || '');
     setProvId('');
@@ -765,21 +820,47 @@ export function PasienTab({
 
         {/* Region Selector or Manual Desa Input */}
         <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50 space-y-3">
-          <div>
-            <label
-              htmlFor="pAlamatDetail"
-              className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
-            >
-              Nama Jalan / No. Rumah / Patokan (Opsional)
-            </label>
-            <input
-              id="pAlamatDetail"
-              type="text"
-              value={alamatDetail}
-              onChange={(e) => handleAlamatDetailChange(e.target.value)}
-              placeholder="Contoh: Jl. Ahmad Yani No. 12, Perum Griya Indah, depan mushola"
-              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1b6b4a] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-            />
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+            <div className="md:col-span-3">
+              <label
+                htmlFor="pAlamatDetail"
+                className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                Nama Jalan / No. Rumah / Patokan (Opsional)
+              </label>
+              <input
+                id="pAlamatDetail"
+                type="text"
+                value={alamatDetail}
+                onChange={(e) => handleAlamatDetailChange(e.target.value)}
+                placeholder="Contoh: Jl. Ahmad Yani No. 12, Perum Griya Indah, depan mushola"
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1b6b4a] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="pKodePos"
+                className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                Kode Pos (Opsional)
+              </label>
+              <input
+                id="pKodePos"
+                type="text"
+                maxLength={5}
+                inputMode="numeric"
+                value={kodePos}
+                onChange={(e) => handleKodePosChange(e.target.value)}
+                placeholder="Contoh: 53319"
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1b6b4a] focus:outline-none focus:ring-2 focus:ring-[#1b6b4a]/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              />
+              {kodePosAuto && kodePos && (
+                <p className="mt-0.5 text-[11px] text-[#1b6b4a] dark:text-emerald-400">
+                  Terisi otomatis dari desa
+                </p>
+              )}
+            </div>
           </div>
 
           {manualMode ? (
@@ -800,8 +881,8 @@ export function PasienTab({
               <div className="md:col-span-2 flex items-end">
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {regionError
-                    ? 'Data wilayah otomatis sedang tidak dapat dimuat (offline). Silakan ketik alamat & nama desa secara manual.'
-                    : 'Mode input alamat manual aktif. Nama desa akan digunakan pada tabel Rekap Pasien per Desa.'}
+                    ? 'Data wilayah otomatis sedang tidak dapat dimuat (offline). Silakan ketik alamat, nama desa, dan kode pos secara manual jika perlu.'
+                    : 'Mode input alamat manual aktif. Kode pos bersifat opsional dan dapat dikosongkan.'}
                 </p>
               </div>
             </div>
@@ -889,6 +970,7 @@ export function PasienTab({
                   {villages.map((v) => (
                     <option key={v.id} value={v.id}>
                       {formatRegionName(v.name)}
+                      {v.postal_code ? ` (${v.postal_code})` : ''}
                     </option>
                   ))}
                 </select>
@@ -1038,7 +1120,12 @@ export function PasienTab({
                       {p.hp || '-'}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-300" title={p.alamat}>
-                      {extractDesaName(p)}
+                      <div>{extractDesaName(p)}</div>
+                      {p.kodePos && (
+                        <div className="font-mono text-[11px] text-slate-400 tabular-nums">
+                          {p.kodePos}
+                        </div>
+                      )}
                     </td>
                     <td className="px-5 py-3 text-right">
                       <div className="inline-flex items-center justify-end gap-1">

@@ -71,7 +71,12 @@ export function toTitleCase(val: string): string {
 }
 
 export function formatRegionName(str: string): string {
-  return (str || '').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+  const clean = (str || '').trim();
+  if (!clean) return '';
+  if (clean !== clean.toUpperCase() && clean !== clean.toLowerCase()) {
+    return clean;
+  }
+  return clean.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 /**
@@ -209,6 +214,10 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
         alamat: String(p.alamat || ''),
         alamatDetail: typeof p.alamatDetail === 'string' ? p.alamatDetail : '',
         desa: p.desa || extractDesaName({ desa: '', alamat: p.alamat || '' }),
+        kodePos:
+          typeof p.kodePos === 'string'
+            ? p.kodePos.replace(/\D/g, '').slice(0, 5)
+            : '',
         golDarah: typeof p.golDarah === 'string' ? p.golDarah : '',
         alergi: typeof p.alergi === 'string' ? p.alergi : '',
       }))
@@ -274,6 +283,24 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
 
   const icd10 = Array.isArray(parsed.icd10) && parsed.icd10.length > 0
     ? parsed.icd10
+        .filter((item) => item && typeof item.kode === 'string' && typeof item.nama === 'string')
+        .map((item) => {
+          const pertanyaan = Array.isArray(item.pertanyaan)
+            ? item.pertanyaan.map((s) => String(s || '').trim()).filter(Boolean)
+            : [];
+          const pSet = new Set(pertanyaan);
+          const pertanyaanWajib = Array.isArray(item.pertanyaanWajib)
+            ? item.pertanyaanWajib
+                .map((s) => String(s || '').trim())
+                .filter((s) => s && pSet.has(s))
+            : [];
+          return {
+            kode: item.kode.trim().toUpperCase(),
+            nama: item.nama.trim(),
+            pertanyaan,
+            pertanyaanWajib,
+          };
+        })
     : [...fallback.icd10];
 
   return {

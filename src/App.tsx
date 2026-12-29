@@ -353,9 +353,11 @@ export default function App() {
             records={store.db.rm}
             icdList={store.db.icd10}
             canEditRM={store.canEditRM}
+            isAdmin={store.isAdmin}
             initialQueueId={pendingQueueId}
             onConsumeInitialQueueId={() => setPendingQueueId(null)}
             onSaveICD10={store.saveICD10}
+            onDeleteICD10={store.deleteICD10}
             onSaveExamination={store.saveExamination}
             onUpdateMedicalRecord={store.updateMedicalRecord}
             onPrint={setPrintPayload}

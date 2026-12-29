@@ -30,7 +30,7 @@ import { formatISOToID, formatRupiah, getTodayISO } from '../utils';
 import { formatLongDateID } from '../utils/penagihanPdf';
 import { exportResepPdf, getDefaultNomorResep } from '../utils/resepPdf';
 import { ClinicLogo } from './ClinicLogo';
-import { Modal } from './Modal';
+import { ConfirmModal, Modal } from './Modal';
 
 interface PemeriksaanTabProps {
   settings: ClinicSettings;
@@ -42,9 +42,11 @@ interface PemeriksaanTabProps {
   records: MedicalRecord[];
   icdList: ICD10Item[];
   canEditRM: boolean;
+  isAdmin: boolean;
   initialQueueId: number | null;
   onConsumeInitialQueueId: () => void;
-  onSaveICD10: (item: ICD10Item) => boolean;
+  onSaveICD10: (item: ICD10Item, originalKode?: string) => boolean;
+  onDeleteICD10: (kode: string) => boolean;
   onSaveExamination: (payload: {
     queueId: number;
     isoDate: string;
@@ -107,9 +109,11 @@ export function PemeriksaanTab({
   records,
   icdList,
   canEditRM,
+  isAdmin,
   initialQueueId,
   onConsumeInitialQueueId,
   onSaveICD10,
+  onDeleteICD10,
   onSaveExamination,
   onUpdateMedicalRecord,
   onPrint,
@@ -145,9 +149,16 @@ export function PemeriksaanTab({
   const icdBoxRef = useRef<HTMLDivElement>(null);
   const [checkedQuestions, setCheckedQuestions] = useState<string[]>([]);
   const [icdModalOpen, setIcdModalOpen] = useState(false);
+  const [editingICDKode, setEditingICDKode] = useState<string | null>(null);
   const [newICDKode, setNewICDKode] = useState('');
   const [newICDNama, setNewICDNama] = useState('');
-  const [newICDQuestions, setNewICDQuestions] = useState('');
+  const [icdDraftQuestions, setIcdDraftQuestions] = useState<
+    Array<{ id: number; text: string; wajib: boolean }>
+  >([
+    { id: 1, text: '', wajib: true },
+    { id: 2, text: '', wajib: false },
+  ]);
+  const [deleteICDTarget, setDeleteICDTarget] = useState<ICD10Item | null>(null);
 
   // Prescription cart
   const [medSearch, setMedSearch] = useState('');
@@ -269,6 +280,20 @@ export function PemeriksaanTab({
     [icdList, selectedICDCode]
   );
 
+  // Jaga sinkronisasi teks combobox saat kode ICD-10 diedit/dihapus
+  useEffect(() => {
+    if (icdTypingFilter || icdDropdownOpen) return;
+    if (activeICD) {
+      if (selectedICDCode !== activeICD.kode) {
+        setSelectedICDCode(activeICD.kode);
+      }
+      setIcdQuery(`${activeICD.kode} - ${activeICD.nama}`);
+    } else if (icdList.length === 0) {
+      setSelectedICDCode('');
+      setIcdQuery('');
+    }
+  }, [activeICD, icdList.length, icdDropdownOpen, icdTypingFilter, selectedICDCode]);
+
   const filteredICDList = useMemo(() => {
     const q = icdTypingFilter ? icdQuery.trim().toLowerCase() : '';
     if (!q) return icdList;
@@ -304,6 +329,7 @@ export function PemeriksaanTab({
 
   const openQuickAddICDModal = (seedText?: string) => {
     const clean = (seedText || '').trim();
+    setEditingICDKode(null);
     if (clean) {
       if (/^[A-Za-z]\d{2}(\.\d+)?$/.test(clean)) {
         setNewICDKode(clean.toUpperCase());
@@ -312,10 +338,58 @@ export function PemeriksaanTab({
         setNewICDKode('');
         setNewICDNama(clean);
       }
+    } else {
+      setNewICDKode('');
+      setNewICDNama('');
     }
+    setIcdDraftQuestions([
+      { id: Date.now(), text: '', wajib: true },
+      { id: Date.now() + 1, text: '', wajib: false },
+    ]);
     setIcdDropdownOpen(false);
     setIcdTypingFilter(false);
     setIcdModalOpen(true);
+  };
+
+  const openEditICDModal = (item: ICD10Item) => {
+    if (!isAdmin) return;
+    const wajibSet = new Set(item.pertanyaanWajib || []);
+    setEditingICDKode(item.kode);
+    setNewICDKode(item.kode);
+    setNewICDNama(item.nama);
+    const mapped = (item.pertanyaan || []).map((q, idx) => ({
+      id: Date.now() + idx,
+      text: q,
+      wajib: wajibSet.has(q),
+    }));
+    setIcdDraftQuestions(
+      mapped.length > 0 ? mapped : [{ id: Date.now(), text: '', wajib: false }]
+    );
+    setIcdDropdownOpen(false);
+    setIcdTypingFilter(false);
+    setIcdModalOpen(true);
+  };
+
+  const handleAddDraftQuestion = () => {
+    setIcdDraftQuestions((prev) => [
+      ...prev,
+      { id: Date.now() + Math.floor(Math.random() * 1000), text: '', wajib: false },
+    ]);
+  };
+
+  const handleUpdateDraftQuestion = (
+    id: number,
+    patch: { text?: string; wajib?: boolean }
+  ) => {
+    setIcdDraftQuestions((prev) =>
+      prev.map((row) => (row.id === id ? { ...row, ...patch } : row))
+    );
+  };
+
+  const handleRemoveDraftQuestion = (id: number) => {
+    setIcdDraftQuestions((prev) =>
+      prev.length > 1 ? prev.filter((row) => row.id !== id) : [{ id, text: '', wajib: false }]
+    );
   };
 
   const availableMeds = useMemo(() => {
@@ -351,15 +425,34 @@ export function PemeriksaanTab({
     );
   };
 
+  const handleCheckMandatoryQuestions = () => {
+    const mandatory = activeICD?.pertanyaanWajib || [];
+    if (mandatory.length === 0) return;
+    setCheckedQuestions((prev) => {
+      const next = new Set(prev);
+      for (const q of mandatory) next.add(q);
+      return Array.from(next);
+    });
+  };
+
   const handleInsertQuestionsToS = () => {
     if (checkedQuestions.length === 0) {
       onNotify('Centang minimal satu pertanyaan anamnesis terlebih dahulu.', 'error');
       return;
     }
+    const wajibList = activeICD?.pertanyaanWajib || [];
+    const missedWajib = wajibList.filter((q) => !checkedQuestions.includes(q));
     const block = checkedQuestions.map((q) => `- ${q}`).join('\n');
     setSubj((prev) => (prev ? `${prev}\n${block}` : block));
     setCheckedQuestions([]);
-    onNotify('Pertanyaan anamnesis dimasukkan ke Subjective (S).', 'info');
+    if (missedWajib.length > 0) {
+      onNotify(
+        `Dimasukkan ke S. Catatan: ${missedWajib.length} pertanyaan wajib belum dicentang.`,
+        'info'
+      );
+    } else {
+      onNotify('Pertanyaan anamnesis dimasukkan ke Subjective (S).', 'info');
+    }
   };
 
   const handleSetDiagnosaToA = () => {
@@ -371,11 +464,27 @@ export function PemeriksaanTab({
   const handleSaveNewICD = () => {
     const savedKode = newICDKode.trim().toUpperCase();
     const savedNama = newICDNama.trim();
-    const ok = onSaveICD10({
-      kode: newICDKode,
-      nama: newICDNama,
-      pertanyaan: newICDQuestions.split('\n'),
-    });
+    const pertanyaan: string[] = [];
+    const pertanyaanWajib: string[] = [];
+    for (const row of icdDraftQuestions) {
+      const clean = row.text.trim();
+      if (!clean) continue;
+      if (!pertanyaan.includes(clean)) {
+        pertanyaan.push(clean);
+      }
+      if (row.wajib && !pertanyaanWajib.includes(clean)) {
+        pertanyaanWajib.push(clean);
+      }
+    }
+    const ok = onSaveICD10(
+      {
+        kode: newICDKode,
+        nama: newICDNama,
+        pertanyaan,
+        pertanyaanWajib,
+      },
+      editingICDKode || undefined
+    );
     if (ok) {
       setSelectedICDCode(savedKode);
       setIcdQuery(`${savedKode} - ${savedNama}`);
@@ -383,9 +492,22 @@ export function PemeriksaanTab({
       setIcdDropdownOpen(false);
       setCheckedQuestions([]);
       setIcdModalOpen(false);
+      setEditingICDKode(null);
       setNewICDKode('');
       setNewICDNama('');
-      setNewICDQuestions('');
+      setIcdDraftQuestions([
+        { id: Date.now(), text: '', wajib: true },
+        { id: Date.now() + 1, text: '', wajib: false },
+      ]);
+    }
+  };
+
+  const handleConfirmDeleteICD = () => {
+    if (!deleteICDTarget) return;
+    const ok = onDeleteICD10(deleteICDTarget.kode);
+    if (ok) {
+      setCheckedQuestions([]);
+      setDeleteICDTarget(null);
     }
   };
 
@@ -730,14 +852,38 @@ export function PemeriksaanTab({
             <label htmlFor="icdSelect" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
               Kode ICD-10 &amp; Pertanyaan Anamnesis
             </label>
-            <button
-              type="button"
-              onClick={() => setIcdModalOpen(true)}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Tambah Kode ICD-10
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {isAdmin && activeICD && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openEditICDModal(activeICD)}
+                    title={`Edit ICD-10 ${activeICD.kode} (khusus Admin)`}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteICDTarget(activeICD)}
+                    title={`Hapus ICD-10 ${activeICD.kode} (khusus Admin)`}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-slate-700 dark:bg-slate-800 dark:text-red-400 dark:hover:bg-red-950/40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Hapus
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => openQuickAddICDModal()}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Tambah Kode ICD-10
+              </button>
+            </div>
           </div>
 
           <div ref={icdBoxRef} className="relative">
@@ -885,22 +1031,36 @@ export function PemeriksaanTab({
 
           <div className="mt-2.5 space-y-1.5">
             {activeICD?.pertanyaan?.length ? (
-              activeICD.pertanyaan.map((q, idx) => (
-                <label
-                  key={q}
-                  className="flex cursor-pointer items-start gap-2 text-xs text-slate-700 dark:text-slate-300"
-                >
-                  <input
-                    type="checkbox"
-                    checked={checkedQuestions.includes(q)}
-                    onChange={() => toggleQuestion(q)}
-                    className="mt-0.5 rounded border-slate-300 accent-[#1b6b4a]"
-                  />
-                  <span>
-                    {idx + 1}. {q}
-                  </span>
-                </label>
-              ))
+              activeICD.pertanyaan.map((q, idx) => {
+                const isWajib = Boolean(activeICD.pertanyaanWajib?.includes(q));
+                return (
+                  <label
+                    key={q}
+                    className={`flex cursor-pointer items-start gap-2 rounded-md px-2 py-1 text-xs transition-colors ${
+                      isWajib
+                        ? 'bg-red-50/70 text-slate-900 dark:bg-red-950/30 dark:text-slate-100'
+                        : 'text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checkedQuestions.includes(q)}
+                      onChange={() => toggleQuestion(q)}
+                      className="mt-0.5 rounded border-slate-300 accent-[#1b6b4a]"
+                    />
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span>
+                        {idx + 1}. {q}
+                      </span>
+                      {isWajib && (
+                        <span className="text-[10px] font-bold uppercase tracking-wide text-red-700 dark:text-red-400">
+                          Wajib
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                );
+              })
             ) : (
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Belum ada pertanyaan anamnesis untuk kode ini.
@@ -909,6 +1069,15 @@ export function PemeriksaanTab({
           </div>
 
           <div className="mt-3 flex flex-wrap gap-2">
+            {(activeICD?.pertanyaanWajib?.length || 0) > 0 && (
+              <button
+                type="button"
+                onClick={handleCheckMandatoryQuestions}
+                className="rounded-md border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-800/70 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/40 whitespace-nowrap shrink-0"
+              >
+                Centang Wajib ({activeICD?.pertanyaanWajib?.length})
+              </button>
+            )}
             <button
               type="button"
               onClick={handleInsertQuestionsToS}
@@ -1290,17 +1459,27 @@ export function PemeriksaanTab({
         </div>
       </div>
 
-      {/* Modal Tambah Kode ICD-10 Manual */}
+      {/* Modal Tambah / Edit Kode ICD-10 */}
       <Modal
         open={icdModalOpen}
-        onClose={() => setIcdModalOpen(false)}
-        title="Tambah Kode ICD-10 Manual"
-        maxWidth="max-w-md"
+        onClose={() => {
+          setIcdModalOpen(false);
+          setEditingICDKode(null);
+        }}
+        title={
+          editingICDKode
+            ? `Edit Kode ICD-10 (${editingICDKode}) — Admin`
+            : 'Tambah Kode ICD-10 Manual'
+        }
+        maxWidth="max-w-xl"
         footer={
           <>
             <button
               type="button"
-              onClick={() => setIcdModalOpen(false)}
+              onClick={() => {
+                setIcdModalOpen(false);
+                setEditingICDKode(null);
+              }}
               className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               Batal
@@ -1310,53 +1489,111 @@ export function PemeriksaanTab({
               onClick={handleSaveNewICD}
               className="rounded-lg bg-[#1b6b4a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0f4c35]"
             >
-              Simpan Kode ICD-10
+              {editingICDKode ? 'Simpan Perubahan' : 'Simpan Kode ICD-10'}
             </button>
           </>
         }
       >
-        <div className="space-y-3">
-          <div>
-            <label htmlFor="newICDKode" className={labelCls}>
-              Kode ICD-10 *
-            </label>
-            <input
-              id="newICDKode"
-              type="text"
-              value={newICDKode}
-              onChange={(e) => setNewICDKode(e.target.value.toUpperCase())}
-              placeholder="Contoh: A09"
-              className={`${inputCls} font-mono`}
-            />
+        <div className="space-y-3.5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="newICDKode" className={labelCls}>
+                Kode ICD-10 *
+              </label>
+              <input
+                id="newICDKode"
+                type="text"
+                value={newICDKode}
+                onChange={(e) => setNewICDKode(e.target.value.toUpperCase())}
+                placeholder="Contoh: A09"
+                className={`${inputCls} font-mono`}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="newICDNama" className={labelCls}>
+                Nama Penyakit *
+              </label>
+              <input
+                id="newICDNama"
+                type="text"
+                value={newICDNama}
+                onChange={(e) => setNewICDNama(e.target.value)}
+                placeholder="Contoh: Diare & Gastroenteritis Akut"
+                className={inputCls}
+              />
+            </div>
           </div>
+
           <div>
-            <label htmlFor="newICDNama" className={labelCls}>
-              Nama Penyakit *
-            </label>
-            <input
-              id="newICDNama"
-              type="text"
-              value={newICDNama}
-              onChange={(e) => setNewICDNama(e.target.value)}
-              placeholder="Contoh: Diare & Gastroenteritis Akut"
-              className={inputCls}
-            />
-          </div>
-          <div>
-            <label htmlFor="newICDList" className={labelCls}>
-              Daftar Pertanyaan Anamnesis (satu per baris)
-            </label>
-            <textarea
-              id="newICDList"
-              rows={4}
-              value={newICDQuestions}
-              onChange={(e) => setNewICDQuestions(e.target.value)}
-              placeholder={'Berapa kali BAB cair dalam sehari?\nApakah disertai demam atau muntah?'}
-              className={inputCls}
-            />
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Pertanyaan Anamnesis
+              </label>
+              <button
+                type="button"
+                onClick={handleAddDraftQuestion}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-[#1b6b4a] hover:bg-emerald-50 dark:border-slate-700 dark:bg-slate-800 dark:text-emerald-400 dark:hover:bg-slate-700"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Tambah Pertanyaan
+              </button>
+            </div>
+            <p className="mb-2 text-[11px] text-slate-500 dark:text-slate-400">
+              Centang <strong>Wajib</strong> pada pertanyaan penting bagi praktisi yang tidak boleh terlewat saat pemeriksaan.
+            </p>
+            <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+              {icdDraftQuestions.map((row, idx) => (
+                <div
+                  key={row.id}
+                  className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2 dark:border-slate-800 dark:bg-slate-950/60"
+                >
+                  <span className="w-5 shrink-0 text-center font-mono text-[11px] text-slate-500">
+                    {idx + 1}.
+                  </span>
+                  <input
+                    type="text"
+                    value={row.text}
+                    onChange={(e) =>
+                      handleUpdateDraftQuestion(row.id, { text: e.target.value })
+                    }
+                    placeholder="Ketik pertanyaan anamnesis..."
+                    className="min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                  <label className="flex shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40">
+                    <input
+                      type="checkbox"
+                      checked={row.wajib}
+                      onChange={(e) =>
+                        handleUpdateDraftQuestion(row.id, { wajib: e.target.checked })
+                      }
+                      className="rounded border-red-300 accent-red-600"
+                    />
+                    Wajib
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveDraftQuestion(row.id)}
+                    aria-label="Hapus pertanyaan"
+                    className="shrink-0 rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </Modal>
+
+      {/* Konfirmasi Hapus Kode ICD-10 (Admin) */}
+      <ConfirmModal
+        open={Boolean(deleteICDTarget)}
+        title="Hapus Kode ICD-10"
+        description={`Yakin ingin menghapus kode ICD-10 "${deleteICDTarget?.kode} - ${deleteICDTarget?.nama}" beserta seluruh pertanyaan anamnesisnya?`}
+        confirmLabel="Ya, Hapus"
+        onConfirm={handleConfirmDeleteICD}
+        onCancel={() => setDeleteICDTarget(null)}
+      />
 
       {/* Modal Edit Riwayat Rekam Medis (Lengkap & Tersinkronisasi) */}
       <Modal

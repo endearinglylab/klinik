@@ -391,6 +391,7 @@ export function useClinicStore() {
               alamat: payload.alamat.trim(),
               alamatDetail: (payload.alamatDetail || '').trim(),
               desa: desaNormalized,
+              kodePos: (payload.kodePos || '').replace(/\D/g, '').slice(0, 5),
               golDarah: (payload.golDarah || '').trim(),
               alergi: (payload.alergi || '').trim(),
             };
@@ -409,6 +410,7 @@ export function useClinicStore() {
             alamat: payload.alamat.trim(),
             alamatDetail: (payload.alamatDetail || '').trim(),
             desa: desaNormalized,
+            kodePos: (payload.kodePos || '').replace(/\D/g, '').slice(0, 5),
             golDarah: (payload.golDarah || '').trim(),
             alergi: (payload.alergi || '').trim(),
           };
@@ -560,27 +562,93 @@ export function useClinicStore() {
 
   // --- ICD-10 ---
   const saveICD10 = useCallback(
-    (item: ICD10Item): boolean => {
+    (item: ICD10Item, originalKode?: string): boolean => {
       const kode = item.kode.trim().toUpperCase();
       const nama = item.nama.trim();
+      const orig = (originalKode || '').trim().toUpperCase();
       if (!kode || !nama) {
         showToast('Kode dan Nama Penyakit wajib diisi.', 'error');
         return false;
       }
-      const pertanyaan = item.pertanyaan.map((s) => s.trim()).filter(Boolean);
+
+      const existingIdx = orig
+        ? db.icd10.findIndex((i) => i.kode.toUpperCase() === orig)
+        : db.icd10.findIndex((i) => i.kode.toUpperCase() === kode);
+      const isEditing = Boolean(orig) || existingIdx >= 0;
+
+      if (isEditing && currentUser?.role !== 'Admin') {
+        showToast('Hanya Admin yang dapat mengubah data ICD-10.', 'error');
+        return false;
+      }
+
+      if (
+        orig &&
+        kode !== orig &&
+        db.icd10.some((i) => i.kode.toUpperCase() === kode)
+      ) {
+        showToast(`Kode ICD-10 ${kode} sudah digunakan.`, 'error');
+        return false;
+      }
+
+      const uniquePertanyaan: string[] = [];
+      for (const rawQ of item.pertanyaan) {
+        const cleanQ = rawQ.trim();
+        if (cleanQ && !uniquePertanyaan.includes(cleanQ)) {
+          uniquePertanyaan.push(cleanQ);
+        }
+      }
+      const pSet = new Set(uniquePertanyaan);
+      const pertanyaanWajib = Array.isArray(item.pertanyaanWajib)
+        ? item.pertanyaanWajib
+            .map((s) => s.trim())
+            .filter((s, idx, arr) => s && pSet.has(s) && arr.indexOf(s) === idx)
+        : [];
+
+      const nextItem: ICD10Item = {
+        kode,
+        nama,
+        pertanyaan: uniquePertanyaan,
+        pertanyaanWajib,
+      };
+
       setDb((prev) => {
-        const idx = prev.icd10.findIndex((i) => i.kode.toUpperCase() === kode);
+        const idx = orig
+          ? prev.icd10.findIndex((i) => i.kode.toUpperCase() === orig)
+          : prev.icd10.findIndex((i) => i.kode.toUpperCase() === kode);
         if (idx >= 0) {
           const updated = [...prev.icd10];
-          updated[idx] = { kode, nama, pertanyaan };
+          updated[idx] = nextItem;
           return { ...prev, icd10: updated };
         }
-        return { ...prev, icd10: [...prev.icd10, { kode, nama, pertanyaan }] };
+        return { ...prev, icd10: [...prev.icd10, nextItem] };
       });
-      showToast(`Kode ICD-10 ${kode} berhasil disimpan.`, 'success');
+      showToast(
+        isEditing
+          ? `Kode ICD-10 ${kode} berhasil diperbarui.`
+          : `Kode ICD-10 ${kode} berhasil ditambahkan.`,
+        'success'
+      );
       return true;
     },
-    [showToast]
+    [currentUser, db.icd10, showToast]
+  );
+
+  const deleteICD10 = useCallback(
+    (kode: string): boolean => {
+      if (currentUser?.role !== 'Admin') {
+        showToast('Hanya Admin yang dapat menghapus data ICD-10.', 'error');
+        return false;
+      }
+      const targetKode = kode.trim().toUpperCase();
+      if (!targetKode) return false;
+      setDb((prev) => ({
+        ...prev,
+        icd10: prev.icd10.filter((i) => i.kode.toUpperCase() !== targetKode),
+      }));
+      showToast(`Kode ICD-10 ${targetKode} berhasil dihapus.`, 'info');
+      return true;
+    },
+    [currentUser, showToast]
   );
 
   // --- Medicine & Herbal ---
@@ -1066,6 +1134,7 @@ export function useClinicStore() {
     deleteQueueItem,
     callQueueItem,
     saveICD10,
+    deleteICD10,
     saveMedicine,
     addMedicineStock,
     deleteMedicine,
