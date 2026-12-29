@@ -523,14 +523,19 @@ export function useClinicStore() {
   );
 
   const deletePatient = useCallback(
-    (id: number) => {
+    (id: number): boolean => {
+      if (currentUser?.role !== 'Admin') {
+        showToast('Hanya Admin yang dapat menghapus data pasien.', 'error');
+        return false;
+      }
       setDb((prev) => ({
         ...prev,
         pasien: prev.pasien.filter((p) => p.id !== id),
       }));
       showToast('Data pasien dihapus.', 'info');
+      return true;
     },
-    [showToast]
+    [currentUser, showToast]
   );
 
   // --- Queue Management ---

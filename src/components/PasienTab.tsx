@@ -116,6 +116,7 @@ export function PasienTab({
   onNavigateDashboard,
   onNotify,
 }: PasienTabProps) {
+  const isAdmin = currentUser.role === 'Admin';
   const [editId, setEditId] = useState<number | undefined>(undefined);
   const [editNoRM, setEditNoRM] = useState<string>('');
   const [nik, setNik] = useState('');
@@ -1276,14 +1277,16 @@ export function PasienTab({
                           <Pencil className="h-3.5 w-3.5" />
                           Edit
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(p)}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-slate-700 dark:text-red-400 dark:hover:bg-red-950/40 whitespace-nowrap shrink-0"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          Hapus
-                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(p)}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-slate-700 dark:text-red-400 dark:hover:bg-red-950/40 whitespace-nowrap shrink-0"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Hapus
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -2333,11 +2336,11 @@ export function PasienTab({
       </Modal>
 
       <ConfirmModal
-        open={Boolean(deleteTarget)}
+        open={isAdmin && Boolean(deleteTarget)}
         title="Hapus Data Pasien"
         description={`Yakin ingin menghapus data pasien ${deleteTarget?.nama} (${deleteTarget?.noRM})?`}
         onConfirm={() => {
-          if (deleteTarget) onDeletePatient(deleteTarget.id);
+          if (isAdmin && deleteTarget) onDeletePatient(deleteTarget.id);
         }}
         onCancel={() => setDeleteTarget(null)}
       />
