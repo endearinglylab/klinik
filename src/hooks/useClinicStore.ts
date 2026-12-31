@@ -5,6 +5,7 @@ import {
   ClinicSettings,
   ICD10Item,
   MedicalRecord,
+  MedicinePackageItem,
   Patient,
   PaymentEntry,
   PaymentMethod,
@@ -31,6 +32,7 @@ import {
   generateNextNoRM,
   generateNextNota,
   generateNextObatKode,
+  generateNextPaketKode,
   generateNextTindakanKode,
   getTodayISO,
   inferServiceFeeType,
@@ -813,6 +815,99 @@ export function useClinicStore() {
     [canManageObat, db.transaksi, showToast]
   );
 
+  // --- Medicine Packages (Paket Obat) ---
+  const saveMedicinePackage = useCallback(
+    (payload: {
+      id?: number;
+      nama: string;
+      keterangan?: string;
+      hargaPaket?: number;
+      items: MedicinePackageItem[];
+    }): boolean => {
+      if (!canManageObat) {
+        showToast('Hanya Admin yang dapat mengelola paket obat.', 'error');
+        return false;
+      }
+      const nama = payload.nama.trim();
+      if (!nama) {
+        showToast('Nama paket obat wajib diisi.', 'error');
+        return false;
+      }
+      const cleanItems = (payload.items || [])
+        .filter((it) => it.obatId && it.qty > 0)
+        .map((it) => ({
+          obatId: it.obatId,
+          nama: it.nama.trim(),
+          satuan: it.satuan.trim() || 'Strip',
+          qty: Math.max(1, Math.floor(Number(it.qty) || 1)),
+          dosis: it.dosis.trim() || 'Sesuai anjuran',
+        }));
+      if (cleanItems.length === 0) {
+        showToast('Tambahkan minimal 1 obat ke dalam paket.', 'error');
+        return false;
+      }
+      const dup = db.paketObat.find(
+        (p) =>
+          p.nama.toLowerCase() === nama.toLowerCase() &&
+          p.id !== (payload.id ?? -1)
+      );
+      if (dup) {
+        showToast(`Paket "${nama}" sudah ada.`, 'error');
+        return false;
+      }
+      const hargaPaket =
+        payload.hargaPaket != null && Number(payload.hargaPaket) > 0
+          ? Math.round(Number(payload.hargaPaket))
+          : undefined;
+      const keterangan = (payload.keterangan || '').trim();
+
+      setDb((prev) => {
+        if (payload.id) {
+          return {
+            ...prev,
+            paketObat: prev.paketObat.map((p) =>
+              p.id === payload.id
+                ? { ...p, nama, keterangan, hargaPaket, items: cleanItems }
+                : p
+            ),
+          };
+        }
+        const kode = generateNextPaketKode(prev.paketObat);
+        return {
+          ...prev,
+          paketObat: [
+            ...prev.paketObat,
+            { id: Date.now(), kode, nama, keterangan, hargaPaket, items: cleanItems },
+          ],
+        };
+      });
+      showToast(
+        payload.id
+          ? `Paket obat "${nama}" diperbarui.`
+          : `Paket obat "${nama}" berhasil dibuat.`,
+        'success'
+      );
+      return true;
+    },
+    [canManageObat, db.paketObat, showToast]
+  );
+
+  const deleteMedicinePackage = useCallback(
+    (id: number): boolean => {
+      if (!canManageObat) {
+        showToast('Hanya Admin yang dapat menghapus paket obat.', 'error');
+        return false;
+      }
+      setDb((prev) => ({
+        ...prev,
+        paketObat: prev.paketObat.filter((p) => p.id !== id),
+      }));
+      showToast('Paket obat dihapus.', 'info');
+      return true;
+    },
+    [canManageObat, showToast]
+  );
+
   // --- Procedure / Tindakan Catalog ---
   const saveProcedure = useCallback(
     (payload: {
@@ -1454,6 +1549,8 @@ export function useClinicStore() {
     saveMedicine,
     addMedicineStock,
     deleteMedicine,
+    saveMedicinePackage,
+    deleteMedicinePackage,
     saveProcedure,
     deleteProcedure,
     saveExamination,

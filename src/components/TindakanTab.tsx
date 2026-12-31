@@ -1,10 +1,22 @@
 import { useMemo, useState } from 'react';
-import { Pencil, Plus, RotateCcw, Save, Search, Trash2 } from 'lucide-react';
-import { MedicalRecord, ProcedureItem } from '../types';
+import { FileSignature, Pencil, Plus, RotateCcw, Save, Search, Trash2 } from 'lucide-react';
+import {
+  ClinicSettings,
+  MedicalRecord,
+  Patient,
+  PrintPayload,
+  ProcedureItem,
+  StaffUser,
+} from '../types';
 import { formatRupiah } from '../utils';
+import { InformedConsentModal } from './InformedConsentModal';
 import { ConfirmModal } from './Modal';
 
 interface TindakanTabProps {
+  settings: ClinicSettings;
+  staffUsers: StaffUser[];
+  currentUser: StaffUser;
+  patients: Patient[];
   procedures: ProcedureItem[];
   records: MedicalRecord[];
   canManage: boolean;
@@ -17,6 +29,8 @@ interface TindakanTabProps {
     keterangan?: string;
   }) => { ok: boolean; item?: ProcedureItem };
   onDeleteProcedure: (id: number) => boolean;
+  onPrint: (payload: PrintPayload) => void;
+  onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
 const DEFAULT_CATEGORIES = [
@@ -28,11 +42,17 @@ const DEFAULT_CATEGORIES = [
 ];
 
 export function TindakanTab({
+  settings,
+  staffUsers,
+  currentUser,
+  patients,
   procedures,
   records,
   canManage,
   onSaveProcedure,
   onDeleteProcedure,
+  onPrint,
+  onNotify,
 }: TindakanTabProps) {
   const [editId, setEditId] = useState<number | undefined>(undefined);
   const [kode, setKode] = useState('');
@@ -43,6 +63,7 @@ export function TindakanTab({
   const [search, setSearch] = useState('');
   const [filterKategori, setFilterKategori] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ProcedureItem | null>(null);
+  const [consentProc, setConsentProc] = useState<ProcedureItem | null>(null);
 
   const usageStats = useMemo(() => {
     const map = new Map<string, { qty: number; omzet: number }>();
@@ -359,28 +380,37 @@ export function TindakanTab({
                         {st ? `${st.qty}x` : '0x'}
                       </td>
                       <td className="px-5 py-3 text-right">
-                        {canManage ? (
-                          <div className="inline-flex items-center justify-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleEdit(p)}
-                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(p)}
-                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-slate-700 dark:text-red-400 dark:hover:bg-red-950/40 whitespace-nowrap shrink-0"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              Hapus
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-400">—</span>
-                        )}
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setConsentProc(p)}
+                            title="Buat Surat Informed Consent untuk tindakan ini"
+                            className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-[#0f4c35] hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950 whitespace-nowrap shrink-0"
+                          >
+                            <FileSignature className="h-3.5 w-3.5" />
+                            Informed Consent
+                          </button>
+                          {canManage && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleEdit(p)}
+                                className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(p)}
+                                className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-slate-700 dark:text-red-400 dark:hover:bg-red-950/40 whitespace-nowrap shrink-0"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Hapus
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -390,6 +420,20 @@ export function TindakanTab({
           </table>
         </div>
       </div>
+
+      <InformedConsentModal
+        open={Boolean(consentProc)}
+        onClose={() => setConsentProc(null)}
+        settings={settings}
+        staffUsers={staffUsers}
+        currentUser={currentUser}
+        patients={patients}
+        procedures={procedures}
+        records={records}
+        initialProcedure={consentProc}
+        onPrint={onPrint}
+        onNotify={onNotify}
+      />
 
       <ConfirmModal
         open={canManage && Boolean(deleteTarget)}

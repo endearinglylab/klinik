@@ -151,10 +151,11 @@ html[data-font-scale="xl"] {
   font-size: 19px;
 }
 
-/* Clean print stylesheet that supports multi-page reports cleanly */
+/* Clean print stylesheet that supports multi-page A4 documents cleanly */
 @media print {
   @page {
-    margin: 14mm;
+    size: A4 portrait;
+    margin: 15mm 16mm 18mm 16mm;
   }
 
   html {
@@ -164,6 +165,8 @@ html[data-font-scale="xl"] {
   body {
     background: #ffffff !important;
     color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   .no-print {
@@ -183,6 +186,60 @@ html[data-font-scale="xl"] {
     max-width: 100% !important;
     width: 100% !important;
     overflow: visible !important;
+  }
+
+  .print-a4-sheet {
+    max-width: 100% !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+
+  .print-keep-with-next {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .print-keep-together {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-ic-table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  .print-ic-table thead {
+    display: table-header-group;
+  }
+
+  .print-ic-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-ic-table tr.print-allow-split {
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+
+  .print-a4-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    font-size: 9px;
+    color: #64748b;
+    border-top: 1px solid #cbd5e1;
+    padding-top: 4px;
+    display: flex;
+    justify-content: space-between;
+    background: #ffffff;
   }
 }
 

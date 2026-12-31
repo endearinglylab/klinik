@@ -6,6 +6,8 @@ import {
   DashboardSectionId,
   MedicalRecord,
   Medicine,
+  MedicinePackage,
+  MedicinePackageItem,
   Patient,
   PaymentEntry,
   ProcedureItem,
@@ -378,6 +380,11 @@ export function generateNextObatKode(list: Medicine[]): string {
   return 'OBT-' + String(next).padStart(3, '0');
 }
 
+export function generateNextPaketKode(list: MedicinePackage[]): string {
+  const next = getMaxNumber(list.map((p) => p.kode || ''), /PKT-(\d+)/i) + 1;
+  return 'PKT-' + String(next).padStart(3, '0');
+}
+
 export function generateNextTindakanKode(list: ProcedureItem[]): string {
   const next = getMaxNumber(list.map((t) => t.kode || ''), /TND-(\d+)/i) + 1;
   return 'TND-' + String(next).padStart(3, '0');
@@ -531,6 +538,35 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
       }))
     : [];
 
+  const paketObat: MedicinePackage[] = Array.isArray(parsed.paketObat)
+    ? parsed.paketObat
+        .filter((pkg) => pkg && typeof pkg.nama === 'string' && pkg.nama.trim())
+        .map((pkg, idx) => {
+          const items: MedicinePackageItem[] = Array.isArray(pkg.items)
+            ? pkg.items
+                .filter((it) => it && typeof it.nama === 'string' && it.nama.trim())
+                .map((it) => ({
+                  obatId: Number(it.obatId) || 0,
+                  nama: String(it.nama || '').trim(),
+                  satuan: String(it.satuan || 'Strip').trim(),
+                  qty: Math.max(1, Math.floor(Number(it.qty) || 1)),
+                  dosis: String(it.dosis || 'Sesuai anjuran').trim(),
+                }))
+            : [];
+          return {
+            id: Number(pkg.id) || Date.now() + idx,
+            kode: pkg.kode || `PKT-${String(idx + 1).padStart(3, '0')}`,
+            nama: pkg.nama.trim(),
+            keterangan: typeof pkg.keterangan === 'string' ? pkg.keterangan : '',
+            hargaPaket:
+              pkg.hargaPaket != null && Number(pkg.hargaPaket) > 0
+                ? Math.max(0, Number(pkg.hargaPaket))
+                : undefined,
+            items,
+          };
+        })
+    : [];
+
   const tindakan: ProcedureItem[] =
     Array.isArray(parsed.tindakan) && parsed.tindakan.length > 0
       ? parsed.tindakan
@@ -680,6 +716,7 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
     pasien,
     antrean,
     obat,
+    paketObat,
     tindakan,
     rm,
     transaksi,

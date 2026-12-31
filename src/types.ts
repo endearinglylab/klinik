@@ -85,6 +85,23 @@ export interface Medicine {
   stok: number;
 }
 
+export interface MedicinePackageItem {
+  obatId: number;
+  nama: string;
+  satuan: string;
+  qty: number;
+  dosis: string;
+}
+
+export interface MedicinePackage {
+  id: number;
+  kode: string;
+  nama: string;
+  keterangan?: string;
+  hargaPaket?: number;
+  items: MedicinePackageItem[];
+}
+
 export interface ICD10Item {
   kode: string;
   nama: string;
@@ -200,6 +217,7 @@ export interface ClinicDatabase {
   pasien: Patient[];
   antrean: QueueItem[];
   obat: Medicine[];
+  paketObat: MedicinePackage[];
   tindakan: ProcedureItem[];
   rm: MedicalRecord[];
   transaksi: Transaction[];
@@ -280,6 +298,29 @@ export interface ReferralLetterData {
   patient: Patient;
 }
 
+export interface InformedConsentData {
+  nomorSurat: string;
+  tanggalSuratISO: string;
+  keputusan: 'SETUJU' | 'MENOLAK';
+  namaTindakan: string;
+  diagnosis: string;
+  tujuanIndikasi: string;
+  prosedurTataCara: string;
+  risikoKomplikasi: string;
+  alternatif: string;
+  catatan: string;
+  pemberiNama: string;
+  pemberiHubungan: string;
+  pemberiUmur: string;
+  pemberiAlamat: string;
+  pemberiNik: string;
+  saksiKeluarga: string;
+  saksiKlinik: string;
+  namaDokter: string;
+  noSipDokter: string;
+  patient: Patient;
+}
+
 export interface PrescriptionPrintData {
   jenis: 'RESEP' | 'COPY RESEP';
   nomorResep: string;
@@ -306,4 +347,5 @@ export type PrintPayload =
   | { kind: 'sakit'; data: SickLeaveLetterData }
   | { kind: 'sehat'; data: HealthyCertificateData }
   | { kind: 'rujukan'; data: ReferralLetterData }
+  | { kind: 'informed_consent'; data: InformedConsentData }
   | { kind: 'resep'; data: PrescriptionPrintData };

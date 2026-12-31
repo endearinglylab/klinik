@@ -153,6 +153,29 @@ export function createInitialSeedDatabase(): ClinicDatabase {
       { id: 2005, kode: 'OBT-005', nama: 'Kapsul Habatussauda', satuan: 'Botol', harga: 45000, stok: 5 },
       { id: 2006, kode: 'OBT-006', nama: 'Vitamin C 500mg', satuan: 'Strip', harga: 12000, stok: 32 },
     ],
+    paketObat: [
+      {
+        id: 8001,
+        kode: 'PKT-001',
+        nama: 'Paket Flu & Demam',
+        keterangan: 'Kombinasi pereda demam & daya tahan tubuh',
+        hargaPaket: 25000,
+        items: [
+          { obatId: 2001, nama: 'Paracetamol 500mg', satuan: 'Strip', qty: 2, dosis: '3x1 sesudah makan' },
+          { obatId: 2006, nama: 'Vitamin C 500mg', satuan: 'Strip', qty: 1, dosis: '1x1 pagi' },
+        ],
+      },
+      {
+        id: 8002,
+        kode: 'PKT-002',
+        nama: 'Paket Maag & Lambung Herbal',
+        keterangan: 'Kombinasi obat maag & madu herbal lambung',
+        items: [
+          { obatId: 2002, nama: 'Antasida Doen', satuan: 'Strip', qty: 1, dosis: '3x1 sebelum makan' },
+          { obatId: 2004, nama: 'Madu Herbal Lambung', satuan: 'Botol', qty: 1, dosis: '2x1 sdm pagi & malam' },
+        ],
+      },
+    ],
     tindakan: DEFAULT_PROCEDURES,
     antrean: [
       {

@@ -4,6 +4,7 @@ import {
   CreditCard,
   Download,
   FileDown,
+  FileSignature,
   FileText,
   Pencil,
   Plus,
@@ -20,6 +21,7 @@ import {
   MedicalRecord,
   Patient,
   PrintPayload,
+  ProcedureItem,
   ReferralLetterData,
   SickLeaveLetterData,
   StaffUser,
@@ -51,6 +53,7 @@ import {
   getDefaultNomorSuratSehat,
 } from '../utils/suratKlinikPdf';
 import { ClinicLogo } from './ClinicLogo';
+import { InformedConsentModal } from './InformedConsentModal';
 import { ConfirmModal, Modal } from './Modal';
 
 interface RegionItem {
@@ -91,6 +94,7 @@ interface PasienTabProps {
   staffUsers: StaffUser[];
   currentUser: StaffUser;
   patients: Patient[];
+  procedures: ProcedureItem[];
   records: MedicalRecord[];
   transactions: Transaction[];
   onSavePatient: (
@@ -108,6 +112,7 @@ export function PasienTab({
   staffUsers,
   currentUser,
   patients,
+  procedures,
   records,
   transactions,
   onSavePatient,
@@ -230,6 +235,7 @@ export function PasienTab({
 
   // Modal Pilihan Jenis Surat
   const [letterMenuTarget, setLetterMenuTarget] = useState<Patient | null>(null);
+  const [consentTarget, setConsentTarget] = useState<Patient | null>(null);
 
   // Modal Surat Keterangan Sehat
   const [healthyTarget, setHealthyTarget] = useState<Patient | null>(null);
@@ -1915,9 +1921,42 @@ export function PasienTab({
                 </div>
               </div>
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                const p = letterMenuTarget;
+                setLetterMenuTarget(null);
+                setConsentTarget(p);
+              }}
+              className="flex w-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-amber-600 hover:bg-amber-50/50 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-amber-500 dark:hover:bg-amber-950/30"
+            >
+              <FileSignature className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <div>
+                <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Surat Informed Consent
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Persetujuan atau penolakan tindakan medis lengkap dengan risiko &amp; tanda tangan saksi (PDF / Cetak).
+                </div>
+              </div>
+            </button>
           </div>
         )}
       </Modal>
+
+      <InformedConsentModal
+        open={Boolean(consentTarget)}
+        onClose={() => setConsentTarget(null)}
+        settings={settings}
+        staffUsers={staffUsers}
+        currentUser={currentUser}
+        patients={patients}
+        procedures={procedures}
+        records={records}
+        initialPatient={consentTarget}
+        onPrint={onPrint}
+        onNotify={onNotify}
+      />
 
       {/* Modal Surat Keterangan Sehat */}
       <Modal

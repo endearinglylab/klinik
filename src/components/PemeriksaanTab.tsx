@@ -19,6 +19,7 @@ import {
   ICD10Item,
   MedicalRecord,
   Medicine,
+  MedicinePackage,
   Patient,
   PrescriptionItem,
   PrescriptionPrintData,
@@ -50,6 +51,7 @@ interface PemeriksaanTabProps {
   queue: QueueItem[];
   patients: Patient[];
   medicines: Medicine[];
+  medicinePackages: MedicinePackage[];
   procedures: ProcedureItem[];
   records: MedicalRecord[];
   icdList: ICD10Item[];
@@ -140,6 +142,7 @@ export function PemeriksaanTab({
   queue,
   patients,
   medicines,
+  medicinePackages,
   procedures,
   records,
   icdList,
@@ -217,6 +220,7 @@ export function PemeriksaanTab({
   const [selectedMedId, setSelectedMedId] = useState('');
   const [medQty, setMedQty] = useState(1);
   const [medDosis, setMedDosis] = useState('');
+  const [selectedPackageId, setSelectedPackageId] = useState('');
   const [cart, setCart] = useState<PrescriptionItem[]>([]);
 
   // Edit RM Modal
@@ -717,6 +721,111 @@ export function PemeriksaanTab({
     }
     setMedQty(1);
     setMedDosis('');
+  };
+
+  const handleApplyPackage = () => {
+    const pkg = medicinePackages.find((p) => String(p.id) === selectedPackageId);
+    if (!pkg) {
+      onNotify('Pilih paket obat terlebih dahulu.', 'error');
+      return;
+    }
+    if (!pkg.items || pkg.items.length === 0) {
+      onNotify(`Paket "${pkg.nama}" belum memiliki item obat.`, 'error');
+      return;
+    }
+
+    const validEntries: Array<{
+      item: (typeof pkg.items)[number];
+      med: Medicine;
+      normalSub: number;
+    }> = [];
+    const skippedNames: string[] = [];
+
+    for (const item of pkg.items) {
+      const med = medicines.find((m) => m.id === item.obatId);
+      if (!med) {
+        skippedNames.push(`${item.nama} (tidak ditemukan)`);
+        continue;
+      }
+      const existing = cart.find((c) => c.id === med.id);
+      const alreadyQty = existing ? existing.qty : 0;
+      if (alreadyQty + item.qty > med.stok) {
+        skippedNames.push(`${med.nama} (stok ${med.stok}, butuh ${alreadyQty + item.qty})`);
+        continue;
+      }
+      validEntries.push({ item, med, normalSub: med.harga * item.qty });
+    }
+
+    if (validEntries.length === 0) {
+      onNotify(
+        `Paket "${pkg.nama}" tidak dapat diterapkan: ${skippedNames.join(', ')}.`,
+        'error'
+      );
+      return;
+    }
+
+    const totalNormal = validEntries.reduce((sum, e) => sum + e.normalSub, 0);
+    const hasCustomPrice =
+      typeof pkg.hargaPaket === 'number' &&
+      pkg.hargaPaket > 0 &&
+      skippedNames.length === 0 &&
+      totalNormal > 0;
+    const targetTotal = hasCustomPrice ? Math.round(pkg.hargaPaket!) : totalNormal;
+
+    let runningAllocated = 0;
+    const additions: PrescriptionItem[] = validEntries.map((entry, idx) => {
+      const isLast = idx === validEntries.length - 1;
+      const allocatedSub = hasCustomPrice
+        ? isLast
+          ? Math.max(0, targetTotal - runningAllocated)
+          : Math.round((entry.normalSub / totalNormal) * targetTotal)
+        : entry.normalSub;
+      runningAllocated += allocatedSub;
+      const unitPrice = Math.round(allocatedSub / entry.item.qty);
+      return {
+        id: entry.med.id,
+        nama: entry.med.nama,
+        harga: unitPrice,
+        qty: entry.item.qty,
+        dosis: (entry.item.dosis || '').trim() || 'Sesuai anjuran',
+        sub: allocatedSub,
+      };
+    });
+
+    setCart((prev) => {
+      const next = [...prev];
+      for (const add of additions) {
+        const idx = next.findIndex((x) => x.id === add.id);
+        if (idx >= 0) {
+          const cur = next[idx];
+          const newQty = cur.qty + add.qty;
+          const newSub = cur.sub + add.sub;
+          next[idx] = {
+            ...cur,
+            qty: newQty,
+            sub: newSub,
+            harga: Math.round(newSub / newQty),
+            dosis: add.dosis || cur.dosis,
+          };
+        } else {
+          next.push(add);
+        }
+      }
+      return next;
+    });
+
+    if (skippedNames.length > 0) {
+      onNotify(
+        `Sebagian paket "${pkg.nama}" diterapkan (${additions.length} item). Dilewati: ${skippedNames.join(', ')}.`,
+        'info'
+      );
+    } else {
+      onNotify(
+        `Paket "${pkg.nama}" (${additions.length} item) ditambahkan ke resep.`,
+        'success'
+      );
+    }
+    setSelectedPackageId('');
   };
 
   const handleSaveExam = () => {
@@ -1713,6 +1822,50 @@ export function PemeriksaanTab({
             Resep Obat / Herbal
           </h3>
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50">
+            {medicinePackages.length > 0 && (
+              <div className="mb-3.5 flex flex-col gap-2 rounded-lg border border-emerald-200/80 bg-emerald-50/60 p-3 sm:flex-row sm:items-end dark:border-emerald-900/60 dark:bg-emerald-950/30">
+                <div className="flex-1">
+                  <label
+                    htmlFor="rmPaketObatSelect"
+                    className="mb-1 block text-xs font-semibold text-emerald-900 dark:text-emerald-200"
+                  >
+                    Pilih Paket Obat (Kombinasi Cepat)
+                  </label>
+                  <select
+                    id="rmPaketObatSelect"
+                    value={selectedPackageId}
+                    onChange={(e) => setSelectedPackageId(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="">-- Pilih paket obat... --</option>
+                    {medicinePackages.map((pkg) => {
+                      const normalTotal = pkg.items.reduce((sum, it) => {
+                        const m = medicines.find((x) => x.id === it.obatId);
+                        return sum + (m ? m.harga * it.qty : 0);
+                      }, 0);
+                      const displayPrice =
+                        typeof pkg.hargaPaket === 'number' && pkg.hargaPaket > 0
+                          ? pkg.hargaPaket
+                          : normalTotal;
+                      return (
+                        <option key={pkg.id} value={pkg.id}>
+                          {pkg.nama} ({pkg.items.length} item · {formatRupiah(displayPrice)})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleApplyPackage}
+                  disabled={!selectedPackageId}
+                  className="inline-flex h-[38px] items-center justify-center gap-1.5 rounded-lg bg-[#1b6b4a] px-4 text-xs font-semibold text-white hover:bg-[#0f4c35] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Terapkan Paket
+                </button>
+              </div>
+            )}
             <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
               <div className="md:col-span-5">
                 <label htmlFor="rmCariObat" className={labelCls}>

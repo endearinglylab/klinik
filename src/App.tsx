@@ -365,6 +365,7 @@ export default function App() {
             staffUsers={store.db.users}
             currentUser={store.currentUser}
             patients={store.db.pasien}
+            procedures={store.db.tindakan}
             records={store.db.rm}
             transactions={store.db.transaksi}
             onSavePatient={store.savePatient}
@@ -383,6 +384,7 @@ export default function App() {
             queue={store.db.antrean}
             patients={store.db.pasien}
             medicines={store.db.obat}
+            medicinePackages={store.db.paketObat}
             procedures={store.db.tindakan}
             records={store.db.rm}
             icdList={store.db.icd10}
@@ -403,21 +405,31 @@ export default function App() {
         {effectiveTab === 'obat' && (
           <ObatTab
             medicines={store.db.obat}
+            medicinePackages={store.db.paketObat}
             transactions={store.db.transaksi}
             canManage={store.canManageObat}
             onSaveMedicine={store.saveMedicine}
             onAddStock={store.addMedicineStock}
             onDeleteMedicine={store.deleteMedicine}
+            onSavePackage={store.saveMedicinePackage}
+            onDeletePackage={store.deleteMedicinePackage}
+            onNotify={store.showToast}
           />
         )}
 
         {effectiveTab === 'tindakan' && (
           <TindakanTab
+            settings={store.db.settings}
+            staffUsers={store.db.users}
+            currentUser={store.currentUser}
+            patients={store.db.pasien}
             procedures={store.db.tindakan}
             records={store.db.rm}
             canManage={store.isAdmin}
             onSaveProcedure={store.saveProcedure}
             onDeleteProcedure={store.deleteProcedure}
+            onPrint={setPrintPayload}
+            onNotify={store.showToast}
           />
         )}
 

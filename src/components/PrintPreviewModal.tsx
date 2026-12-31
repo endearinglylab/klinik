@@ -1,4 +1,4 @@
-import { Printer } from 'lucide-react';
+import { FileDown, Printer } from 'lucide-react';
 import { ClinicSettings, PrintPayload } from '../types';
 import {
   extractDesaName,
@@ -8,6 +8,7 @@ import {
   getTransactionPaymentSummary,
 } from '../utils';
 import { formatLongDateID } from '../utils/penagihanPdf';
+import { exportInformedConsentPdf } from '../utils/suratKlinikPdf';
 import { numberToTerbilang } from '../utils/suratSakitPdf';
 import { ClinicLogo } from './ClinicLogo';
 import { Modal } from './Modal';
@@ -34,8 +35,11 @@ export function PrintPreviewModal({
     sakit: 'Surat Keterangan Sakit',
     sehat: 'Surat Keterangan Sehat',
     rujukan: 'Surat Rujukan Medis',
+    informed_consent: 'Surat Informed Consent (Persetujuan / Penolakan Tindakan)',
     resep: payload.kind === 'resep' && payload.data.jenis === 'COPY RESEP' ? 'Copy Resep' : 'Resep Obat',
   };
+
+  const isA4Letter = payload.kind === 'informed_consent';
 
   return (
     <>
@@ -43,7 +47,7 @@ export function PrintPreviewModal({
         open={Boolean(payload)}
         onClose={onClose}
         title={titleMap[payload.kind]}
-        maxWidth="max-w-2xl"
+        maxWidth={isA4Letter ? 'max-w-4xl' : 'max-w-2xl'}
         footer={
           <>
             <button
@@ -53,6 +57,16 @@ export function PrintPreviewModal({
             >
               Tutup
             </button>
+            {payload.kind === 'informed_consent' && (
+              <button
+                type="button"
+                onClick={() => exportInformedConsentPdf(settings, payload.data)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#1b6b4a] bg-white px-4 py-2 text-xs font-semibold text-[#1b6b4a] hover:bg-emerald-50 dark:border-emerald-400 dark:bg-slate-800 dark:text-emerald-300 dark:hover:bg-slate-700"
+              >
+                <FileDown className="h-3.5 w-3.5" />
+                Unduh PDF A4
+              </button>
+            )}
             <button
               type="button"
               onClick={() => window.print()}
@@ -64,9 +78,20 @@ export function PrintPreviewModal({
           </>
         }
       >
-        <div className="rounded-lg border border-slate-200 bg-white p-5 text-slate-900">
-          <PrintDocument payload={payload} settings={settings} />
-        </div>
+        {isA4Letter ? (
+          <div className="rounded-lg bg-slate-100 p-4 sm:p-6 dark:bg-slate-950/70">
+            <div className="print-a4-sheet mx-auto w-full max-w-[210mm] rounded-sm border border-slate-300 bg-white p-6 text-slate-900 shadow-sm sm:p-10">
+              <PrintDocument payload={payload} settings={settings} />
+            </div>
+            <p className="mt-3 text-center text-[11px] text-slate-500 dark:text-slate-400">
+              Format kertas A4 (210 × 297 mm) · Isi panjang otomatis berlanjut rapi ke halaman berikutnya saat dicetak atau diunduh sebagai PDF.
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-slate-200 bg-white p-5 text-slate-900">
+            <PrintDocument payload={payload} settings={settings} />
+          </div>
+        )}
       </Modal>
 
       {/* Salinan tersembunyi khusus mode cetak multi-halaman agar tidak terpotong oleh scroll modal */}
@@ -690,6 +715,262 @@ function PrintDocument({
             </div>
             {d.noSipDokter && <div className="text-slate-600">{d.noSipDokter}</div>}
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (payload.kind === 'informed_consent') {
+    const d = payload.data;
+    const p = d.patient;
+    const isAgreed = d.keputusan === 'SETUJU';
+    const infoRows = [
+      { no: '1', label: 'Tindakan Medis', value: d.namaTindakan || '-', bold: true },
+      { no: '2', label: 'Diagnosis / Dasar Medis', value: d.diagnosis || '-' },
+      { no: '3', label: 'Tujuan & Indikasi', value: d.tujuanIndikasi || '-' },
+      { no: '4', label: 'Tata Cara / Prosedur', value: d.prosedurTataCara || '-' },
+      { no: '5', label: 'Risiko & Komplikasi', value: d.risikoKomplikasi || '-' },
+      { no: '6', label: 'Alternatif Tindakan', value: d.alternatif || '-' },
+      ...(d.catatan.trim()
+        ? [{ no: '7', label: 'Catatan Tambahan', value: d.catatan.trim() }]
+        : []),
+    ];
+
+    return (
+      <div className="space-y-4 text-[12px] leading-relaxed text-slate-900">
+        {/* Kop Surat */}
+        <div className="print-keep-together border-b-[3px] border-double border-[#1b6b4a] pb-3">
+          <div className="h-1.5 w-full bg-[#1b6b4a] mb-3 rounded-t-xs" />
+          <div className="flex items-center gap-3.5">
+            <div className="h-12 w-12 shrink-0">
+              <ClinicLogo idSuffix="printConsent" />
+            </div>
+            <div className="flex-1">
+              <h3 className="font-display text-xl font-bold tracking-tight text-[#1b6b4a]">
+                {settings.nama}
+              </h3>
+              <p className="text-[11px] leading-snug text-slate-600">{settings.info}</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Judul & Bar Metadata */}
+        <div className="print-keep-with-next space-y-2.5">
+          <div className="text-center">
+            <h4 className="inline-block border-b-2 border-slate-900 pb-0.5 font-display text-[15px] font-bold tracking-wide">
+              SURAT {isAgreed ? 'PERSETUJUAN' : 'PENOLAKAN'} TINDAKAN MEDIS
+            </h4>
+            <div className={`mt-1 text-xs font-bold tracking-wider ${isAgreed ? 'text-[#1b6b4a]' : 'text-red-700'}`}>
+              (INFORMED CONSENT)
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-300 bg-slate-50 px-3.5 py-2 text-[11px]">
+            <div>
+              <span className="text-slate-500">Nomor Surat: </span>
+              <span className="font-mono font-bold text-slate-900">{d.nomorSurat || '-'}</span>
+            </div>
+            <div>
+              <span className="text-slate-500">Tanggal: </span>
+              <span className="font-bold text-slate-900">{formatLongDateID(d.tanggalSuratISO)}</span>
+            </div>
+            <div>
+              <span className="text-slate-500">RM: </span>
+              <span className="font-mono font-bold text-slate-900">{p.noRM || '-'}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* I. Identitas Pasien */}
+        <section>
+          <div className="print-keep-with-next border-l-4 border-[#1b6b4a] bg-slate-100 px-3 py-1.5 text-[11px] font-bold tracking-wide text-[#1b6b4a]">
+            I. IDENTITAS PASIEN
+          </div>
+          <table className="print-ic-table text-[11.5px]">
+            <tbody>
+              <tr>
+                <td className="w-48 border border-slate-300 px-3 py-1.5 text-slate-600">Nama Lengkap</td>
+                <td className="border border-slate-300 px-3 py-1.5 font-bold">{p.nama || '-'}</td>
+              </tr>
+              <tr className="bg-slate-50/70">
+                <td className="border border-slate-300 px-3 py-1.5 text-slate-600">No. RM / NIK</td>
+                <td className="border border-slate-300 px-3 py-1.5 font-mono">
+                  {p.noRM || '-'} &nbsp;/&nbsp; {p.nik || '-'}
+                </td>
+              </tr>
+              <tr>
+                <td className="border border-slate-300 px-3 py-1.5 text-slate-600">Umur / Jenis Kelamin</td>
+                <td className="border border-slate-300 px-3 py-1.5">
+                  {p.umur || '-'} &nbsp;/&nbsp; {p.jk || '-'}
+                </td>
+              </tr>
+              <tr className="bg-slate-50/70">
+                <td className="border border-slate-300 px-3 py-1.5 text-slate-600">Gol. Darah / Alergi</td>
+                <td className={`border border-slate-300 px-3 py-1.5 ${p.alergi ? 'font-bold text-red-700' : ''}`}>
+                  {p.golDarah || '-'} &nbsp;/&nbsp; {p.alergi || 'Tidak ada catatan alergi'}
+                </td>
+              </tr>
+              <tr>
+                <td className="border border-slate-300 px-3 py-1.5 align-top text-slate-600">Alamat Lengkap</td>
+                <td className="border border-slate-300 px-3 py-1.5">{p.alamat || '-'}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        {/* II. Pemberian Informasi Tindakan Medis */}
+        <section>
+          <div className="print-keep-with-next border-l-4 border-[#1b6b4a] bg-slate-100 px-3 py-1.5 text-[11px] font-bold tracking-wide text-[#1b6b4a]">
+            II. PEMBERIAN INFORMASI TINDAKAN MEDIS
+          </div>
+          <table className="print-ic-table text-[11.5px]">
+            <thead>
+              <tr className="bg-[#e7f3ee] text-[10.5px] font-bold text-[#1b6b4a]">
+                <th className="w-10 border border-slate-300 px-2 py-1.5 text-center">No</th>
+                <th className="w-44 border border-slate-300 px-3 py-1.5 text-left">Jenis Informasi</th>
+                <th className="border border-slate-300 px-3 py-1.5 text-left">Isi Penjelasan / Keterangan</th>
+                <th className="w-20 border border-slate-300 px-2 py-1.5 text-center">Paraf</th>
+              </tr>
+            </thead>
+            <tbody>
+              {infoRows.map((row, idx) => (
+                <tr
+                  key={row.no}
+                  className={`${idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} ${
+                    row.value.length > 350 ? 'print-allow-split' : ''
+                  }`}
+                >
+                  <td className="border border-slate-300 px-2 py-2 text-center align-top text-slate-500">
+                    {row.no}
+                  </td>
+                  <td className="border border-slate-300 px-3 py-2 align-top font-semibold text-slate-800">
+                    {row.label}
+                  </td>
+                  <td
+                    className={`border border-slate-300 px-3 py-2 align-top whitespace-pre-line ${
+                      row.bold ? 'font-bold text-slate-900' : 'text-slate-800'
+                    }`}
+                  >
+                    {row.value}
+                  </td>
+                  <td className="border border-slate-300 px-2 py-2 align-top" />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-2 text-[10.5px] italic text-slate-600">
+            Dengan membubuhkan tanda tangan di bawah ini, pasien/keluarga menyatakan telah menerima dan memahami seluruh penjelasan di atas serta diberikan kesempatan untuk bertanya.
+          </p>
+        </section>
+
+        {/* III. Pernyataan Persetujuan / Penolakan */}
+        <section className="space-y-2.5">
+          <div>
+            <div className="print-keep-with-next border-l-4 border-[#1b6b4a] bg-slate-100 px-3 py-1.5 text-[11px] font-bold tracking-wide text-[#1b6b4a]">
+              III. PERNYATAAN {isAgreed ? 'PERSETUJUAN' : 'PENOLAKAN'}
+            </div>
+            <p className="mt-2 mb-1.5 text-[11.5px]">Yang bertanda tangan di bawah ini:</p>
+            <table className="print-ic-table text-[11.5px]">
+              <tbody>
+                <tr>
+                  <td className="w-48 border border-slate-300 px-3 py-1.5 text-slate-600">Nama Lengkap</td>
+                  <td className="border border-slate-300 px-3 py-1.5 font-bold">
+                    {d.pemberiNama || p.nama || '-'}
+                  </td>
+                </tr>
+                <tr className="bg-slate-50/70">
+                  <td className="border border-slate-300 px-3 py-1.5 text-slate-600">Hubungan dgn Pasien</td>
+                  <td className="border border-slate-300 px-3 py-1.5">
+                    {d.pemberiHubungan || 'Diri Sendiri'}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-300 px-3 py-1.5 text-slate-600">Umur / NIK</td>
+                  <td className="border border-slate-300 px-3 py-1.5">
+                    {d.pemberiUmur || '-'} &nbsp;/&nbsp; {d.pemberiNik || '-'}
+                  </td>
+                </tr>
+                <tr className="bg-slate-50/70">
+                  <td className="border border-slate-300 px-3 py-1.5 align-top text-slate-600">Alamat Lengkap</td>
+                  <td className="border border-slate-300 px-3 py-1.5">
+                    {d.pemberiAlamat || p.alamat || '-'}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="print-keep-together space-y-2.5 pt-1">
+            <p className="text-[11.5px] leading-relaxed">
+              Setelah menerima dan memahami penjelasan dari dokter mengenai diagnosis, tujuan/indikasi, tata cara, risiko &amp; komplikasi, serta alternatif tindakan medis di atas, dengan ini saya menyatakan secara sadar dan tanpa paksaan dari pihak mana pun bahwa saya:
+            </p>
+            <div
+              className={`rounded-md border-2 px-4 py-3 text-center text-[13px] font-bold ${
+                isAgreed
+                  ? 'border-[#1b6b4a] bg-[#e7f3ee] text-[#1b6b4a]'
+                  : 'border-red-600 bg-red-50 text-red-700'
+              }`}
+            >
+              {isAgreed ? 'SETUJU' : 'MENOLAK'} dilakukan tindakan &ldquo;{d.namaTindakan || '-'}&rdquo; terhadap{' '}
+              {d.pemberiHubungan === 'Diri Sendiri'
+                ? 'diri saya sendiri'
+                : `pasien atas nama ${p.nama || '-'}`}.
+            </div>
+            <p className="text-[10.5px] italic text-slate-600">
+              Saya memahami bahwa segala bentuk tindakan medis memiliki risiko yang tidak selalu dapat diprediksi. Saya bertanggung jawab penuh atas keputusan yang saya ambil ini.
+            </p>
+          </div>
+        </section>
+
+        {/* IV. Pengesahan & Tanda Tangan */}
+        <section className="print-keep-together pt-1">
+          <div className="border-l-4 border-[#1b6b4a] bg-slate-100 px-3 py-1.5 text-[11px] font-bold tracking-wide text-[#1b6b4a]">
+            IV. PENGESAHAN &amp; TANDA TANGAN
+          </div>
+          <div className="mt-2.5 text-right text-[11px] text-slate-700">
+            Ditetapkan pada tanggal {formatLongDateID(d.tanggalSuratISO)}
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-x-10 gap-y-7 text-center text-[11px]">
+            <div>
+              <div className="text-slate-600">
+                Yang Menyatakan ({d.pemberiHubungan || 'Pasien/Wali'}),
+              </div>
+              <div className="h-16" />
+              <div className="mx-auto w-52 border-t border-slate-400 pt-1.5 font-bold text-slate-900">
+                {d.pemberiNama || p.nama || '( .......................... )'}
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-600">Dokter Pelaksana / Pemberi Informasi,</div>
+              <div className="h-16" />
+              <div className="mx-auto w-52 border-t border-slate-400 pt-1.5 font-bold text-slate-900">
+                {d.namaDokter || 'dr. Pemeriksa'}
+              </div>
+              {d.noSipDokter && <div className="text-[10px] text-slate-500">{d.noSipDokter}</div>}
+            </div>
+            <div>
+              <div className="text-slate-600">Saksi Keluarga / Pasien,</div>
+              <div className="h-16" />
+              <div className="mx-auto w-52 border-t border-slate-400 pt-1.5 font-bold text-slate-900">
+                {d.saksiKeluarga || '( .......................... )'}
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-600">Saksi Klinik / Petugas,</div>
+              <div className="h-16" />
+              <div className="mx-auto w-52 border-t border-slate-400 pt-1.5 font-bold text-slate-900">
+                {d.saksiKlinik || '( .......................... )'}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Footer cetak */}
+        <div className="border-t border-slate-300 pt-2 text-[10px] italic text-slate-500 flex justify-between gap-2">
+          <span>
+            Informed Consent — {settings.nama} — RM {p.noRM || '-'}
+          </span>
+          <span>No: {d.nomorSurat || '-'}</span>
         </div>
       </div>
     );
