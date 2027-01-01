@@ -67,6 +67,29 @@ export function getDefaultNomorInformedConsent(
   return buildLetterNumber(patient, tanggalSuratISO, namaKlinik, 'IC');
 }
 
+export const DEFAULT_IC_OPENING =
+  'Saya selaku pasien atau orang tua pasien dengan penuh kesadaran tanpa adanya paksaan dari pihak manapun membuat pernyataan berobat yang dapat digunakan sebagai bukti hukum umum.';
+
+export const DEFAULT_IC_POINTS: string[] = [
+  'Saya meyakini bahwa kesembuhan semata-mata datang dari Allah SWT.',
+  'Saya berikhtiar dan menerima tindakan pemeriksaan dan pengobatan yang dilakukan oleh pihak klinik / terapis klinik kepada diri saya.',
+  'Saya bersedia mengikuti aturan / saran yang dianjurkan pihak klinik / terapis.',
+  'Saya bertawakal kepada Allah SWT, ikhlas atas hasil pengobatan dan saya tidak akan menuntut secara hukum kepada pihak klinik / terapis.',
+  'Perjanjian ini berlaku selamanya selama saya menjalani pengobatan.',
+];
+
+export const DEFAULT_IC_CLOSING =
+  'Demikian surat pernyataan ini dibuat dengan sebenar-benarnya.\nSemoga Allah SWT yang Maha Penyembuh memberikan kesembuhan, kesabaran, & berkah kepada kita.';
+
+export function extractClinicCity(info?: string): string {
+  const txt = (info || '').trim();
+  const known = ['Purbalingga', 'Purwokerto', 'Banyumas', 'Cilacap', 'Banjarnegara', 'Pemalang', 'Kebumen'];
+  for (const city of known) {
+    if (txt.toLowerCase().includes(city.toLowerCase())) return city;
+  }
+  return 'Purbalingga';
+}
+
 export function getConsentTemplateForProcedure(namaTindakan: string, kategori?: string): {
   tujuanIndikasi: string;
   prosedurTataCara: string;
@@ -615,9 +638,9 @@ export function exportInformedConsentPdf(
 
   const pageWidth = doc.internal.pageSize.getWidth(); // 210mm
   const pageHeight = doc.internal.pageSize.getHeight(); // 297mm
-  const marginX = 18;
-  const contentWidth = pageWidth - marginX * 2; // 174mm
-  const footerReserved = 20; // bottom safe limit: 277mm
+  const marginX = 20;
+  const contentWidth = pageWidth - marginX * 2; // 170mm
+  const footerReserved = 20;
   const maxY = pageHeight - footerReserved;
   const contTopY = 20;
 
@@ -629,7 +652,16 @@ export function exportInformedConsentPdf(
   const softBg: [number, number, number] = [241, 245, 249];
   const zebraBg: [number, number, number] = [248, 250, 252];
   const isAgreed = data.keputusan === 'SETUJU';
+  const showInfoTable = Boolean(data.tampilkanInfoTindakan);
+  const kota = (data.kotaSurat || '').trim() || extractClinicCity(settings.info);
   const p = data.patient;
+
+  const openingText = (data.pembukaPernyataan || '').trim() || DEFAULT_IC_OPENING;
+  const statementPoints =
+    Array.isArray(data.poinPernyataan) && data.poinPernyataan.some((s) => s.trim())
+      ? data.poinPernyataan.map((s) => s.trim()).filter(Boolean)
+      : DEFAULT_IC_POINTS;
+  const closingText = (data.penutupPernyataan || '').trim() || DEFAULT_IC_CLOSING;
 
   let y = drawLetterhead(doc, settings, marginX, contentWidth, pageWidth);
 
@@ -651,21 +683,23 @@ export function exportInformedConsentPdf(
     doc.setFillColor(...softBg);
     doc.setDrawColor(...primary);
     doc.setLineWidth(0.35);
-    doc.rect(marginX, y, contentWidth, 7, 'F');
+    doc.rect(marginX, y, contentWidth, 6.8, 'F');
     doc.setFillColor(...primary);
-    doc.rect(marginX, y, 1.4, 7, 'F');
+    doc.rect(marginX, y, 1.4, 6.8, 'F');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.2);
+    doc.setFontSize(9);
     doc.setTextColor(...primary);
-    doc.text(title, marginX + 4, y + 4.8);
-    y += 7;
+    doc.text(title, marginX + 4, y + 4.7);
+    y += 6.8;
   };
 
   // Judul Resmi
   doc.setTextColor(...darkText);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13);
-  const titleText = `SURAT ${isAgreed ? 'PERSETUJUAN' : 'PENOLAKAN'} TINDAKAN MEDIS`;
+  const titleText = isAgreed
+    ? 'SURAT PERNYATAAN BEROBAT'
+    : 'SURAT PENOLAKAN TINDAKAN MEDIS';
   doc.text(titleText, pageWidth / 2, y, { align: 'center' });
   const titleW = doc.getTextWidth(titleText);
   doc.setDrawColor(...darkText);
@@ -674,52 +708,58 @@ export function exportInformedConsentPdf(
   y += 5.4;
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
+  doc.setFontSize(9.2);
   doc.setTextColor(...(isAgreed ? primary : danger));
-  doc.text('(INFORMED CONSENT)', pageWidth / 2, y, { align: 'center' });
-  y += 6;
+  doc.text(
+    isAgreed
+      ? '(INFORMED CONSENT / PERSETUJUAN TINDAKAN)'
+      : '(INFORMED CONSENT / PENOLAKAN TINDAKAN)',
+    pageWidth / 2,
+    y,
+    { align: 'center' }
+  );
+  y += 5.8;
 
   // Bar Metadata Dokumen
   doc.setFillColor(...zebraBg);
   doc.setDrawColor(...borderCol);
   doc.setLineWidth(0.25);
-  doc.roundedRect(marginX, y, contentWidth, 8.5, 1.2, 1.2, 'FD');
+  doc.roundedRect(marginX, y, contentWidth, 8.2, 1.2, 1.2, 'FD');
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.4);
+  doc.setFontSize(8.3);
   doc.setTextColor(...mutedText);
-  doc.text('Nomor Surat :', marginX + 3, y + 5.5);
+  doc.text('Nomor :', marginX + 3, y + 5.3);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(...darkText);
-  doc.text(data.nomorSurat || '-', marginX + 24, y + 5.5);
+  doc.text(data.nomorSurat || '-', marginX + 16, y + 5.3);
 
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(...mutedText);
-  doc.text('Tanggal :', marginX + 94, y + 5.5);
+  doc.text('Tanggal :', marginX + 90, y + 5.3);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(...darkText);
-  doc.text(formatLongDateID(data.tanggalSuratISO), marginX + 109, y + 5.5);
+  doc.text(formatLongDateID(data.tanggalSuratISO), marginX + 105, y + 5.3);
 
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(...mutedText);
-  const rmLabel = `RM: ${p.noRM || '-'}`;
-  doc.text(rmLabel, pageWidth - marginX - 3, y + 5.5, { align: 'right' });
-  y += 12.5;
+  doc.text(`RM: ${p.noRM || '-'}`, pageWidth - marginX - 3, y + 5.3, { align: 'right' });
+  y += 12;
 
-  // Helper key-value table with borders (Sections I & III)
+  // Helper key-value table with borders
   const drawKvTable = (
     rows: Array<{ label: string; value: string; bold?: boolean; dangerText?: boolean }>
   ) => {
     const labelColW = 46;
     const valColW = contentWidth - labelColW;
     const padX = 3;
-    const padY = 2.2;
-    const lineH = 4.4;
+    const padY = 2.0;
+    const lineH = 4.35;
 
     rows.forEach((row, idx) => {
       doc.setFont('helvetica', row.bold ? 'bold' : 'normal');
       doc.setFontSize(8.9);
       const valLines = doc.splitTextToSize(row.value || '-', valColW - padX * 2);
-      const rowH = Math.max(7.2, valLines.length * lineH + padY * 2);
+      const rowH = Math.max(6.8, valLines.length * lineH + padY * 2);
 
       if (y + rowH > maxY) {
         addPageClean();
@@ -735,23 +775,23 @@ export function exportInformedConsentPdf(
       doc.rect(marginX + labelColW, y, valColW, rowH, 'S');
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.7);
+      doc.setFontSize(8.6);
       doc.setTextColor(...mutedText);
-      doc.text(row.label, marginX + padX, y + padY + 3.2);
+      doc.text(row.label, marginX + padX, y + padY + 3.0);
 
       doc.setFont('helvetica', row.bold ? 'bold' : 'normal');
       doc.setFontSize(8.9);
       doc.setTextColor(...(row.dangerText ? danger : darkText));
-      doc.text(valLines, marginX + labelColW + padX, y + padY + 3.2);
+      doc.text(valLines, marginX + labelColW + padX, y + padY + 3.0);
 
       y += rowH;
     });
   };
 
-  // I. IDENTITAS PASIEN
-  drawSectionHeader('I. IDENTITAS PASIEN', 18);
-  drawKvTable([
-    { label: 'Nama Lengkap', value: p.nama || '-', bold: true },
+  // Identitas Pasien & Pemberi Pernyataan
+  drawSectionHeader('I. IDENTITAS PASIEN & PEMBERI PERNYATAAN', 24);
+  const idRows: Array<{ label: string; value: string; bold?: boolean; dangerText?: boolean }> = [
+    { label: 'Nama Pasien', value: p.nama || '-', bold: true },
     { label: 'No. RM / NIK', value: `${p.noRM || '-'}  /  ${p.nik || '-'}` },
     { label: 'Umur / Jenis Kelamin', value: `${p.umur || '-'}  /  ${p.jk || '-'}` },
     {
@@ -760,376 +800,314 @@ export function exportInformedConsentPdf(
       bold: Boolean(p.alergi),
       dangerText: Boolean(p.alergi),
     },
-    { label: 'Alamat Lengkap', value: p.alamat || '-' },
-  ]);
+    { label: 'Alamat', value: p.alamat || '-' },
+  ];
+  if (data.namaTindakan.trim()) {
+    idRows.push({
+      label: 'Tindakan / Pemeriksaan',
+      value: data.namaTindakan.trim(),
+      bold: true,
+    });
+  }
+  const giverName = data.pemberiNama.trim() || p.nama || '-';
+  const giverRel = data.pemberiHubungan.trim() || 'Diri Sendiri';
+  if (giverRel !== 'Diri Sendiri' || giverName !== (p.nama || '-')) {
+    idRows.push({
+      label: 'Pemberi Pernyataan',
+      value: `${giverName} (${giverRel})${data.pemberiUmur.trim() ? `, ${data.pemberiUmur.trim()}` : ''}${data.pemberiNik.trim() ? `, NIK: ${data.pemberiNik.trim()}` : ''}`,
+    });
+  }
+  drawKvTable(idRows);
   y += 5;
 
-  // II. PEMBERIAN INFORMASI TINDAKAN MEDIS (Formal 4-Column Multi-Page Table)
-  const colNoW = 9;
-  const colJenisW = 39;
-  const colParafW = 19;
-  const colIsiW = contentWidth - colNoW - colJenisW - colParafW; // 107mm
+  // Opsional II. Tabel Rincian Informasi Tindakan Medis (multi-page capable)
+  if (showInfoTable) {
+    const colNoW = 9;
+    const colJenisW = 38;
+    const colParafW = 18;
+    const colIsiW = contentWidth - colNoW - colJenisW - colParafW;
 
-  const drawInfoTableHeader = (continued = false) => {
-    if (continued) {
-      drawSectionHeader('II. PEMBERIAN INFORMASI TINDAKAN MEDIS (lanjutan)', 14);
-    } else {
-      drawSectionHeader('II. PEMBERIAN INFORMASI TINDAKAN MEDIS', 18);
+    const drawInfoTableHeader = (continued = false) => {
+      drawSectionHeader(
+        continued
+          ? 'II. RINCIAN INFORMASI TINDAKAN MEDIS (lanjutan)'
+          : 'II. RINCIAN INFORMASI TINDAKAN MEDIS',
+        16
+      );
+      const headerH = 6.8;
+      doc.setFillColor(231, 243, 238);
+      doc.setDrawColor(...borderCol);
+      doc.setLineWidth(0.25);
+      doc.rect(marginX, y, colNoW, headerH, 'FD');
+      doc.rect(marginX + colNoW, y, colJenisW, headerH, 'FD');
+      doc.rect(marginX + colNoW + colJenisW, y, colIsiW, headerH, 'FD');
+      doc.rect(marginX + colNoW + colJenisW + colIsiW, y, colParafW, headerH, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.2);
+      doc.setTextColor(...primary);
+      doc.text('No', marginX + colNoW / 2, y + 4.6, { align: 'center' });
+      doc.text('Jenis Informasi', marginX + colNoW + 2.5, y + 4.6);
+      doc.text('Isi Penjelasan / Keterangan', marginX + colNoW + colJenisW + 2.5, y + 4.6);
+      doc.text('Paraf', marginX + contentWidth - colParafW / 2, y + 4.6, { align: 'center' });
+      y += headerH;
+    };
+
+    const infoItems: Array<{ no: string; label: string; value: string; bold?: boolean }> = [
+      { no: '1', label: 'Tindakan Medis', value: data.namaTindakan.trim() || '-', bold: true },
+      { no: '2', label: 'Diagnosis / Dasar Medis', value: data.diagnosis.trim() || '-' },
+      { no: '3', label: 'Tujuan & Indikasi', value: data.tujuanIndikasi.trim() || '-' },
+      { no: '4', label: 'Tata Cara / Prosedur', value: data.prosedurTataCara.trim() || '-' },
+      { no: '5', label: 'Risiko & Komplikasi', value: data.risikoKomplikasi.trim() || '-' },
+      { no: '6', label: 'Alternatif Tindakan', value: data.alternatif.trim() || '-' },
+    ];
+    if (data.catatan.trim()) {
+      infoItems.push({ no: '7', label: 'Catatan Tambahan', value: data.catatan.trim() });
     }
-    const headerH = 7;
-    doc.setFillColor(231, 243, 238);
-    doc.setDrawColor(...borderCol);
-    doc.setLineWidth(0.25);
-    doc.rect(marginX, y, colNoW, headerH, 'FD');
-    doc.rect(marginX + colNoW, y, colJenisW, headerH, 'FD');
-    doc.rect(marginX + colNoW + colJenisW, y, colIsiW, headerH, 'FD');
-    doc.rect(marginX + colNoW + colJenisW + colIsiW, y, colParafW, headerH, 'FD');
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.2);
-    doc.setTextColor(...primary);
-    doc.text('No', marginX + colNoW / 2, y + 4.7, { align: 'center' });
-    doc.text('Jenis Informasi', marginX + colNoW + 2.5, y + 4.7);
-    doc.text('Isi Penjelasan / Keterangan', marginX + colNoW + colJenisW + 2.5, y + 4.7);
-    doc.text('Paraf', marginX + contentWidth - colParafW / 2, y + 4.7, { align: 'center' });
-    y += headerH;
-  };
+    drawInfoTableHeader(false);
+    const cellPadX = 2.6;
+    const cellPadY = 2.2;
+    const lineHeight = 4.4;
 
-  const infoItems: Array<{ no: string; label: string; value: string; bold?: boolean }> = [
-    { no: '1', label: 'Tindakan Medis', value: data.namaTindakan.trim() || '-', bold: true },
-    { no: '2', label: 'Diagnosis / Dasar Medis', value: data.diagnosis.trim() || '-' },
-    { no: '3', label: 'Tujuan & Indikasi', value: data.tujuanIndikasi.trim() || '-' },
-    { no: '4', label: 'Tata Cara / Prosedur', value: data.prosedurTataCara.trim() || '-' },
-    { no: '5', label: 'Risiko & Komplikasi', value: data.risikoKomplikasi.trim() || '-' },
-    { no: '6', label: 'Alternatif Tindakan', value: data.alternatif.trim() || '-' },
-  ];
-  if (data.catatan.trim()) {
-    infoItems.push({ no: '7', label: 'Catatan Tambahan', value: data.catatan.trim() });
+    const drawInfoRow = (
+      noTxt: string,
+      labelLines: string[],
+      valLines: string[],
+      bold: boolean,
+      zebra: boolean,
+      rowH: number
+    ) => {
+      if (zebra) {
+        doc.setFillColor(...zebraBg);
+        doc.rect(marginX, y, contentWidth, rowH, 'F');
+      }
+      doc.setDrawColor(...borderCol);
+      doc.setLineWidth(0.22);
+      doc.rect(marginX, y, colNoW, rowH, 'S');
+      doc.rect(marginX + colNoW, y, colJenisW, rowH, 'S');
+      doc.rect(marginX + colNoW + colJenisW, y, colIsiW, rowH, 'S');
+      doc.rect(marginX + colNoW + colJenisW + colIsiW, y, colParafW, rowH, 'S');
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.3);
+      doc.setTextColor(...mutedText);
+      doc.text(noTxt, marginX + colNoW / 2, y + cellPadY + 3.1, { align: 'center' });
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.3);
+      doc.setTextColor(...darkText);
+      doc.text(labelLines, marginX + colNoW + cellPadX, y + cellPadY + 3.1);
+
+      doc.setFont('helvetica', bold ? 'bold' : 'normal');
+      doc.setFontSize(8.7);
+      doc.setTextColor(...darkText);
+      doc.text(valLines, marginX + colNoW + colJenisW + cellPadX, y + cellPadY + 3.1);
+      y += rowH;
+    };
+
+    infoItems.forEach((item, idx) => {
+      doc.setFont('helvetica', item.bold ? 'bold' : 'normal');
+      doc.setFontSize(8.7);
+      const wrappedVal: string[] = doc.splitTextToSize(item.value, colIsiW - cellPadX * 2);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.3);
+      const wrappedLabel: string[] = doc.splitTextToSize(item.label, colJenisW - cellPadX * 2);
+
+      const minLabelH = wrappedLabel.length * 4.0 + cellPadY * 2;
+      const totalFullH = Math.max(8, minLabelH, wrappedVal.length * lineHeight + cellPadY * 2);
+
+      if (y + totalFullH <= maxY) {
+        drawInfoRow(item.no, wrappedLabel, wrappedVal, Boolean(item.bold), idx % 2 === 1, totalFullH);
+        return;
+      }
+      const usablePageH = maxY - (contTopY + 14);
+      if (totalFullH <= usablePageH) {
+        addPageClean();
+        drawInfoTableHeader(true);
+        drawInfoRow(item.no, wrappedLabel, wrappedVal, Boolean(item.bold), idx % 2 === 1, totalFullH);
+        return;
+      }
+      let lineIdx = 0;
+      let partNum = 0;
+      while (lineIdx < wrappedVal.length) {
+        const availH = maxY - y;
+        const maxLinesHere = Math.floor((availH - cellPadY * 2) / lineHeight);
+        if (maxLinesHere < 2) {
+          addPageClean();
+          drawInfoTableHeader(true);
+          continue;
+        }
+        const slice = wrappedVal.slice(lineIdx, lineIdx + maxLinesHere);
+        const isFirst = partNum === 0;
+        const partLabel = isFirst
+          ? wrappedLabel
+          : doc.splitTextToSize(`${item.label} (lanj.)`, colJenisW - cellPadX * 2);
+        const sliceH = Math.max(
+          partLabel.length * 4.0 + cellPadY * 2,
+          slice.length * lineHeight + cellPadY * 2
+        );
+        drawInfoRow(isFirst ? item.no : '↳', partLabel, slice, Boolean(item.bold), idx % 2 === 1, sliceH);
+        lineIdx += slice.length;
+        partNum += 1;
+        if (lineIdx < wrappedVal.length) {
+          addPageClean();
+          drawInfoTableHeader(true);
+        }
+      }
+    });
+    y += 5;
   }
 
-  drawInfoTableHeader(false);
-
-  const cellPadX = 2.6;
-  const cellPadY = 2.4;
-  const lineHeight = 4.45;
-
-  infoItems.forEach((item, idx) => {
-    doc.setFont('helvetica', item.bold ? 'bold' : 'normal');
-    doc.setFontSize(8.8);
-    const wrappedVal: string[] = doc.splitTextToSize(item.value, colIsiW - cellPadX * 2);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.4);
-    const wrappedLabel: string[] = doc.splitTextToSize(item.label, colJenisW - cellPadX * 2);
-
-    const minLabelH = wrappedLabel.length * 4.1 + cellPadY * 2;
-    const totalFullH = Math.max(8.2, minLabelH, wrappedVal.length * lineHeight + cellPadY * 2);
-
-    // If the entire row fits on current page, draw cleanly in one piece
-    if (y + totalFullH <= maxY) {
-      if (idx % 2 === 1) {
-        doc.setFillColor(...zebraBg);
-        doc.rect(marginX, y, contentWidth, totalFullH, 'F');
-      }
-      doc.setDrawColor(...borderCol);
-      doc.setLineWidth(0.22);
-      doc.rect(marginX, y, colNoW, totalFullH, 'S');
-      doc.rect(marginX + colNoW, y, colJenisW, totalFullH, 'S');
-      doc.rect(marginX + colNoW + colJenisW, y, colIsiW, totalFullH, 'S');
-      doc.rect(marginX + colNoW + colJenisW + colIsiW, y, colParafW, totalFullH, 'S');
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.4);
-      doc.setTextColor(...mutedText);
-      doc.text(item.no, marginX + colNoW / 2, y + cellPadY + 3.2, { align: 'center' });
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.4);
-      doc.setTextColor(...darkText);
-      doc.text(wrappedLabel, marginX + colNoW + cellPadX, y + cellPadY + 3.2);
-
-      doc.setFont('helvetica', item.bold ? 'bold' : 'normal');
-      doc.setFontSize(8.8);
-      doc.setTextColor(...darkText);
-      doc.text(wrappedVal, marginX + colNoW + colJenisW + cellPadX, y + cellPadY + 3.2);
-
-      y += totalFullH;
-      return;
-    }
-
-    // Row does not fit in remaining space: if row fits on a fresh page, move it intact
-    const usablePageH = maxY - (contTopY + 14);
-    if (totalFullH <= usablePageH) {
-      addPageClean();
-      drawInfoTableHeader(true);
-      if (idx % 2 === 1) {
-        doc.setFillColor(...zebraBg);
-        doc.rect(marginX, y, contentWidth, totalFullH, 'F');
-      }
-      doc.setDrawColor(...borderCol);
-      doc.setLineWidth(0.22);
-      doc.rect(marginX, y, colNoW, totalFullH, 'S');
-      doc.rect(marginX + colNoW, y, colJenisW, totalFullH, 'S');
-      doc.rect(marginX + colNoW + colJenisW, y, colIsiW, totalFullH, 'S');
-      doc.rect(marginX + colNoW + colJenisW + colIsiW, y, colParafW, totalFullH, 'S');
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.4);
-      doc.setTextColor(...mutedText);
-      doc.text(item.no, marginX + colNoW / 2, y + cellPadY + 3.2, { align: 'center' });
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.4);
-      doc.setTextColor(...darkText);
-      doc.text(wrappedLabel, marginX + colNoW + cellPadX, y + cellPadY + 3.2);
-
-      doc.setFont('helvetica', item.bold ? 'bold' : 'normal');
-      doc.setFontSize(8.8);
-      doc.setTextColor(...darkText);
-      doc.text(wrappedVal, marginX + colNoW + colJenisW + cellPadX, y + cellPadY + 3.2);
-
-      y += totalFullH;
-      return;
-    }
-
-    // Very long row (>1 full page): split smoothly line-by-line across pages
-    let lineIdx = 0;
-    let partNum = 0;
-    while (lineIdx < wrappedVal.length) {
-      const availH = maxY - y;
-      const maxLinesHere = Math.floor((availH - cellPadY * 2) / lineHeight);
-      if (maxLinesHere < 2) {
-        addPageClean();
-        drawInfoTableHeader(true);
-        continue;
-      }
-
-      const slice = wrappedVal.slice(lineIdx, lineIdx + maxLinesHere);
-      const isFirstPart = partNum === 0;
-      const partLabel = isFirstPart
-        ? wrappedLabel
-        : doc.splitTextToSize(`${item.label} (lanj.)`, colJenisW - cellPadX * 2);
-      const sliceH = Math.max(
-        partLabel.length * 4.1 + cellPadY * 2,
-        slice.length * lineHeight + cellPadY * 2
-      );
-
-      if (idx % 2 === 1) {
-        doc.setFillColor(...zebraBg);
-        doc.rect(marginX, y, contentWidth, sliceH, 'F');
-      }
-      doc.setDrawColor(...borderCol);
-      doc.setLineWidth(0.22);
-      doc.rect(marginX, y, colNoW, sliceH, 'S');
-      doc.rect(marginX + colNoW, y, colJenisW, sliceH, 'S');
-      doc.rect(marginX + colNoW + colJenisW, y, colIsiW, sliceH, 'S');
-      doc.rect(marginX + colNoW + colJenisW + colIsiW, y, colParafW, sliceH, 'S');
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.4);
-      doc.setTextColor(...mutedText);
-      doc.text(isFirstPart ? item.no : '↳', marginX + colNoW / 2, y + cellPadY + 3.2, {
-        align: 'center',
-      });
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.4);
-      doc.setTextColor(...darkText);
-      doc.text(partLabel, marginX + colNoW + cellPadX, y + cellPadY + 3.2);
-
-      doc.setFont('helvetica', item.bold ? 'bold' : 'normal');
-      doc.setFontSize(8.8);
-      doc.setTextColor(...darkText);
-      doc.text(slice, marginX + colNoW + colJenisW + cellPadX, y + cellPadY + 3.2);
-
-      y += sliceH;
-      lineIdx += slice.length;
-      partNum += 1;
-
-      if (lineIdx < wrappedVal.length) {
-        addPageClean();
-        drawInfoTableHeader(true);
-      }
-    }
-  });
-
-  // Note row under table for verification of information delivery
-  ensureSpace(12);
-  doc.setFont('helvetica', 'italic');
-  doc.setFontSize(8);
-  doc.setTextColor(...mutedText);
-  const ackLines = doc.splitTextToSize(
-    'Dengan membubuhkan tanda tangan di bawah ini, pasien/keluarga menyatakan telah menerima dan memahami seluruh penjelasan di atas serta diberikan kesempatan untuk bertanya.',
-    contentWidth - 2
-  );
-  doc.text(ackLines, marginX + 1, y + 4);
-  y += ackLines.length * 3.8 + 5;
-
-  // III. PERNYATAAN PERSETUJUAN / PENOLAKAN
-  drawSectionHeader(`III. PERNYATAAN ${isAgreed ? 'PERSETUJUAN' : 'PENOLAKAN'}`, 24);
-  y += 2;
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.9);
-  doc.setTextColor(...darkText);
-  doc.text('Yang bertanda tangan di bawah ini:', marginX + 1, y + 2.5);
-  y += 4.8;
-
-  drawKvTable([
-    { label: 'Nama Lengkap', value: data.pemberiNama.trim() || p.nama || '-', bold: true },
-    { label: 'Hubungan dgn Pasien', value: data.pemberiHubungan.trim() || 'Diri Sendiri' },
-    {
-      label: 'Umur / NIK',
-      value: `${data.pemberiUmur.trim() || '-'}  /  ${data.pemberiNik.trim() || '-'}`,
-    },
-    { label: 'Alamat Lengkap', value: data.pemberiAlamat.trim() || p.alamat || '-' },
-  ]);
-
+  // Pernyataan Berobat (sesuai format tulisan tangan)
+  const statementSecTitle = showInfoTable
+    ? `III. PERNYATAAN ${isAgreed ? 'BEROBAT / PERSETUJUAN' : 'PENOLAKAN'}`
+    : `II. PERNYATAAN ${isAgreed ? 'BEROBAT / PERSETUJUAN' : 'PENOLAKAN'}`;
+  drawSectionHeader(statementSecTitle, 28);
   y += 4;
 
-  const statementText =
-    'Setelah menerima dan memahami penjelasan dari dokter mengenai diagnosis, tujuan/indikasi, tata cara, risiko & komplikasi, serta alternatif tindakan medis di atas, dengan ini saya menyatakan secara sadar dan tanpa paksaan dari pihak mana pun bahwa saya:';
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.9);
-  const stmtLines = doc.splitTextToSize(statementText, contentWidth - 2);
-
-  const boxText = `${isAgreed ? 'SETUJU' : 'MENOLAK'} dilakukan tindakan "${data.namaTindakan.trim() || '-'}" terhadap ${
-    data.pemberiHubungan === 'Diri Sendiri'
-      ? 'diri saya sendiri'
-      : `pasien atas nama ${p.nama || '-'}`
-  }.`;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  const boxLines = doc.splitTextToSize(boxText, contentWidth - 12);
-  const boxH = Math.max(14, boxLines.length * 5 + 7);
-
-  const disclaimer =
-    'Saya memahami bahwa segala bentuk tindakan medis memiliki risiko yang tidak selalu dapat diprediksi. Saya bertanggung jawab penuh atas keputusan yang saya ambil ini.';
-  doc.setFont('helvetica', 'italic');
-  doc.setFontSize(8.2);
-  const discLines = doc.splitTextToSize(disclaimer, contentWidth - 2);
-
-  const statementBlockH =
-    stmtLines.length * 4.4 + 3 + boxH + 3.5 + discLines.length * 3.9 + 4;
-  ensureSpace(statementBlockH);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.9);
-  doc.setTextColor(...darkText);
-  doc.text(stmtLines, marginX + 1, y);
-  y += stmtLines.length * 4.4 + 3;
-
-  // Kotak Keputusan
-  if (isAgreed) {
-    doc.setFillColor(231, 243, 238);
-    doc.setDrawColor(...primary);
-  } else {
+  if (!isAgreed) {
+    const rejectText = `MENOLAK dilakukan tindakan "${data.namaTindakan.trim() || '-'}" terhadap ${
+      giverRel === 'Diri Sendiri' ? 'diri saya sendiri' : `pasien atas nama ${p.nama || '-'}`
+    }.`;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.8);
+    const rejLines = doc.splitTextToSize(rejectText, contentWidth - 12);
+    const rejH = Math.max(13, rejLines.length * 4.8 + 6);
+    ensureSpace(rejH + 4);
     doc.setFillColor(254, 242, 242);
     doc.setDrawColor(...danger);
+    doc.setLineWidth(0.5);
+    doc.roundedRect(marginX, y, contentWidth, rejH, 1.8, 1.8, 'FD');
+    doc.setTextColor(...danger);
+    doc.text(rejLines, pageWidth / 2, y + (rejH - rejLines.length * 4.5) / 2 + 3.4, {
+      align: 'center',
+    });
+    y += rejH + 4.5;
   }
-  doc.setLineWidth(0.5);
-  doc.roundedRect(marginX, y, contentWidth, boxH, 1.8, 1.8, 'FD');
+
+  // Paragraf Pembuka
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(...darkText);
+  const openLines: string[] = doc.splitTextToSize(openingText, contentWidth - 2);
+  ensureSpace(openLines.length * 5.2 + 12);
+  doc.text(openLines, marginX + 1, y);
+  y += openLines.length * 5.2 + 4.5;
+
+  // Judul Poin
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
-  doc.setTextColor(...(isAgreed ? primary : danger));
-  const boxTextStartY = y + (boxH - boxLines.length * 4.6) / 2 + 3.5;
-  doc.text(boxLines, pageWidth / 2, boxTextStartY, { align: 'center' });
-  y += boxH + 3.5;
+  doc.text('Adapun poin pernyataan saya sebagai berikut:', marginX + 1, y);
+  y += 6.2;
 
-  doc.setFont('helvetica', 'italic');
-  doc.setFontSize(8.2);
-  doc.setTextColor(...mutedText);
-  doc.text(discLines, marginX + 1, y);
-  y += discLines.length * 3.9 + 7;
+  // 5 Poin Pernyataan Bernomor (aman multi-halaman)
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  const numColW = 7.5;
+  const ptLineH = 5.15;
+  statementPoints.forEach((pt, idx) => {
+    const ptLines: string[] = doc.splitTextToSize(pt, contentWidth - numColW - 2);
+    const ptH = ptLines.length * ptLineH + 2.4;
+    ensureSpace(ptH);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`${idx + 1}.`, marginX + 1.5, y);
+    doc.setFont('helvetica', 'normal');
+    doc.text(ptLines, marginX + numColW, y);
+    y += ptH;
+  });
 
-  // IV. TANDA TANGAN (Selalu utuh dalam 1 halaman agar tidak terpotong)
-  const sigBlockH = 74;
-  ensureSpace(sigBlockH);
-
-  drawSectionHeader('IV. PENGESAHAN & TANDA TANGAN', 62);
   y += 4;
 
+  // Paragraf Penutup & Doa
+  const closingLines: string[] = doc.splitTextToSize(closingText, contentWidth - 2);
+  ensureSpace(closingLines.length * 5.2 + 6);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.8);
+  doc.setFontSize(10);
+  doc.setTextColor(...darkText);
+  doc.text(closingLines, marginX + 1, y);
+  y += closingLines.length * 5.2 + 10;
+
+  // Blok Tanda Tangan sesuai foto ke-2:
+  // Kanan atas: Purbalingga, [tanggal]
+  // Baris 1: [Kiri] Kel. Pasien   |   [Kanan] Pemberi Izin / Pasien
+  // Baris 2:                          [Kanan] Pihak Klinik / Terapis
+  const sigTotalH = 74;
+  ensureSpace(sigTotalH);
+
+  const colW = (contentWidth - 16) / 2;
+  const leftX = marginX;
+  const rightX = marginX + colW + 16;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.6);
   doc.setTextColor(...darkText);
   doc.text(
-    `Ditetapkan pada tanggal ${formatLongDateID(data.tanggalSuratISO)}`,
-    pageWidth - marginX,
+    `${kota}, ${formatLongDateID(data.tanggalSuratISO)}`,
+    rightX + colW / 2,
     y,
-    { align: 'right' }
+    { align: 'center' }
   );
-  y += 6.5;
+  y += 7;
 
-  const colW = (contentWidth - 14) / 2;
-  const leftX = marginX;
-  const rightX = marginX + colW + 14;
-
-  const drawSigBox = (
+  const drawParenthesesSig = (
     x: number,
     topY: number,
     roleLabel: string,
     personName: string,
     sub?: string
   ) => {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
-    doc.setTextColor(...mutedText);
-    const roleLines = doc.splitTextToSize(roleLabel, colW - 4);
-    doc.text(roleLines, x + colW / 2, topY, { align: 'center' });
-
-    const lineY = topY + 20;
-    doc.setDrawColor(148, 163, 184);
-    doc.setLineWidth(0.32);
-    doc.line(x + 8, lineY, x + colW - 8, lineY);
-
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.7);
+    doc.setFontSize(9.3);
     doc.setTextColor(...darkText);
-    const nameLines = doc.splitTextToSize(
-      personName || '( ............................ )',
-      colW - 6
-    );
-    doc.text(nameLines[0], x + colW / 2, lineY + 4.4, { align: 'center' });
+    doc.text(roleLabel, x + colW / 2, topY, { align: 'center' });
+
+    const nameY = topY + 23;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.2);
+    const display = personName.trim()
+      ? `( ${personName.trim()} )`
+      : '( .................................... )';
+    const wrapped = doc.splitTextToSize(display, colW - 2);
+    doc.text(wrapped[0], x + colW / 2, nameY, { align: 'center' });
 
     if (sub) {
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.8);
+      doc.setFontSize(8);
       doc.setTextColor(...mutedText);
-      doc.text(sub, x + colW / 2, lineY + 8, { align: 'center' });
+      doc.text(sub, x + colW / 2, nameY + 4.3, { align: 'center' });
+      doc.setTextColor(...darkText);
     }
   };
 
-  drawSigBox(
-    leftX,
-    y,
-    `Yang Menyatakan (${data.pemberiHubungan || 'Pasien/Wali'}),`,
-    data.pemberiNama.trim() || p.nama
-  );
-  drawSigBox(
+  // Baris 1: Kel. Pasien (kiri) & Pemberi Izin / Pasien (kanan)
+  drawParenthesesSig(leftX, y, 'Kel. Pasien', data.saksiKeluarga.trim());
+  drawParenthesesSig(rightX, y, 'Pemberi Izin / Pasien', giverName);
+  y += 33;
+
+  // Baris 2: Pihak Klinik / Terapis (kanan bawah, persis seperti foto)
+  const clinicSignerName =
+    data.namaDokter.trim() || data.saksiKlinik.trim() || settings.nama || '';
+  drawParenthesesSig(
     rightX,
     y,
-    'Dokter Pelaksana / Pemberi Informasi,',
-    data.namaDokter.trim() || 'dr. Pemeriksa',
+    'Pihak Klinik / Terapis',
+    clinicSignerName,
     data.noSipDokter.trim() || undefined
   );
-  y += 32;
-
-  drawSigBox(leftX, y, 'Saksi Keluarga / Pasien,', data.saksiKeluarga.trim());
-  drawSigBox(rightX, y, 'Saksi Klinik / Petugas,', data.saksiKlinik.trim());
 
   // Running Header (halaman 2+) & Footer Nomor Halaman (semua halaman)
   const totalPages = doc.getNumberOfPages();
   for (let i = 1; i <= totalPages; i += 1) {
     doc.setPage(i);
-
     if (i > 1) {
-      // Slim brand accent bar & continuation header on pages 2..N
       doc.setFillColor(...primary);
       doc.rect(0, 0, pageWidth, 4, 'F');
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8);
       doc.setTextColor(...primary);
       doc.text(
-        `SURAT ${isAgreed ? 'PERSETUJUAN' : 'PENOLAKAN'} TINDAKAN MEDIS — ${p.nama || '-'} (${p.noRM || '-'})`,
+        `${isAgreed ? 'SURAT PERNYATAAN BEROBAT' : 'SURAT PENOLAKAN TINDAKAN'} — ${p.nama || '-'} (${p.noRM || '-'})`,
         marginX,
         11.5
       );
@@ -1143,7 +1121,6 @@ export function exportInformedConsentPdf(
       doc.line(marginX, 13.8, pageWidth - marginX, 13.8);
     }
 
-    // Footer on every page
     doc.setDrawColor(...borderCol);
     doc.setLineWidth(0.22);
     doc.line(marginX, pageHeight - 13.5, pageWidth - marginX, pageHeight - 13.5);
@@ -1165,7 +1142,7 @@ export function exportInformedConsentPdf(
   }
 
   const fileName = `Informed_Consent_${sanitizeFileSegment(p.noRM)}_${sanitizeFileSegment(
-    data.namaTindakan || 'tindakan'
+    data.namaTindakan || 'pernyataan_berobat'
   )}.pdf`;
   doc.save(fileName);
   return fileName;

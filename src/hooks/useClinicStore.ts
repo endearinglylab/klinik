@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createInitialSeedDatabase } from '../seedData';
 import {
+  ArchivedLetter,
+  ArchivedLetterType,
   ClinicDatabase,
   ClinicSettings,
+  ExpenseCategory,
+  ExpenseEntry,
   ICD10Item,
   MedicalRecord,
   MedicinePackageItem,
+  MedicineStockLog,
   Patient,
   PaymentEntry,
   PaymentMethod,
@@ -250,6 +255,7 @@ export function useClinicStore() {
         calledQueueId: null,
         calledAt: '',
         transaksi: [],
+        pengeluaran: [],
         rm: prev.rm.map((r) => ({ ...r, trxId: undefined })),
       };
       try {
@@ -710,9 +716,15 @@ export function useClinicStore() {
   const saveMedicine = useCallback(
     (payload: {
       id?: number;
+      kode?: string;
       nama: string;
       satuan: string;
       harga: number;
+      hargaProduksi?: number;
+      tanggalInput?: string;
+      batchNo?: string;
+      expiredDate?: string;
+      supplier?: string;
       stok: number;
     }): boolean => {
       if (!canManageObat) {
@@ -733,25 +745,94 @@ export function useClinicStore() {
         showToast(`Item "${nama}" sudah ada di daftar stok.`, 'error');
         return false;
       }
+      const rawKode = (payload.kode || '').trim().toUpperCase();
+      if (rawKode) {
+        const dupKode = db.obat.find(
+          (o) =>
+            o.kode.toUpperCase() === rawKode &&
+            o.id !== (payload.id ?? -1)
+        );
+        if (dupKode) {
+          showToast(`Kode obat "${rawKode}" sudah dipakai oleh ${dupKode.nama}.`, 'error');
+          return false;
+        }
+      }
+      const tanggalInput = (payload.tanggalInput || '').trim() || getTodayISO();
+      const harga = Math.max(0, Number(payload.harga) || 0);
+      const hargaProduksi = Math.max(0, Number(payload.hargaProduksi) || 0);
+      const stok = Math.max(0, Math.floor(Number(payload.stok) || 0));
       const clean = {
         nama,
         satuan: payload.satuan.trim() || 'Strip',
-        harga: Math.max(0, Number(payload.harga) || 0),
-        stok: Math.max(0, Number(payload.stok) || 0),
+        harga,
+        hargaProduksi,
+        tanggalInput,
+        batchNo: (payload.batchNo || '').trim(),
+        expiredDate: (payload.expiredDate || '').trim(),
+        supplier: (payload.supplier || '').trim(),
+        stok,
       };
+      const actor = currentUser?.nama || 'Admin';
       setDb((prev) => {
         if (payload.id) {
+          const prevMed = prev.obat.find((o) => o.id === payload.id);
+          const nextKode = rawKode || prevMed?.kode || generateNextObatKode(prev.obat);
+          const nextObat = prev.obat.map((o) =>
+            o.id === payload.id ? { ...o, kode: nextKode, ...clean } : o
+          );
+          let nextLogs = prev.stokLogs || [];
+          if (prevMed && prevMed.stok !== stok) {
+            const diff = stok - prevMed.stok;
+            const logEntry: MedicineStockLog = {
+              id: Date.now() + 1,
+              tanggalISO: tanggalInput,
+              obatId: prevMed.id,
+              kodeObat: nextKode,
+              namaObat: nama,
+              jenis: 'Penyesuaian',
+              qty: diff,
+              stokSebelum: prevMed.stok,
+              stokSesudah: stok,
+              hargaProduksi,
+              hargaJual: harga,
+              batchNo: clean.batchNo,
+              expiredDate: clean.expiredDate,
+              supplier: clean.supplier,
+              keterangan: 'Penyesuaian stok via edit obat',
+              oleh: actor,
+            };
+            nextLogs = [logEntry, ...nextLogs];
+          }
           return {
             ...prev,
-            obat: prev.obat.map((o) =>
-              o.id === payload.id ? { ...o, ...clean } : o
-            ),
+            obat: nextObat,
+            stokLogs: nextLogs,
           };
         }
-        const kode = generateNextObatKode(prev.obat);
+        const newId = Date.now();
+        const kode = rawKode || generateNextObatKode(prev.obat);
+        const logEntry: MedicineStockLog = {
+          id: newId + 1,
+          tanggalISO: tanggalInput,
+          obatId: newId,
+          kodeObat: kode,
+          namaObat: nama,
+          jenis: 'Stok Awal',
+          qty: stok,
+          stokSebelum: 0,
+          stokSesudah: stok,
+          hargaProduksi,
+          hargaJual: harga,
+          batchNo: clean.batchNo,
+          expiredDate: clean.expiredDate,
+          supplier: clean.supplier,
+          keterangan: 'Input obat baru',
+          oleh: actor,
+        };
         return {
           ...prev,
-          obat: [...prev.obat, { id: Date.now(), kode, ...clean }],
+          obat: [...prev.obat, { id: newId, kode, ...clean }],
+          stokLogs: [logEntry, ...(prev.stokLogs || [])],
         };
       });
       showToast(
@@ -760,11 +841,17 @@ export function useClinicStore() {
       );
       return true;
     },
-    [canManageObat, db.obat, showToast]
+    [canManageObat, currentUser?.nama, db.obat, showToast]
   );
 
   const addMedicineStock = useCallback(
-    (id: number, qty: number): boolean => {
+    (
+      id: number,
+      qty: number,
+      keterangan?: string,
+      tanggalISO?: string,
+      meta?: { batchNo?: string; expiredDate?: string; supplier?: string }
+    ): boolean => {
       if (!canManageObat) {
         showToast('Hanya Admin yang dapat menambah stok.', 'error');
         return false;
@@ -776,19 +863,57 @@ export function useClinicStore() {
       }
       const target = db.obat.find((o) => o.id === id);
       if (!target) return false;
-      setDb((prev) => ({
-        ...prev,
-        obat: prev.obat.map((o) =>
-          o.id === id ? { ...o, stok: Math.max(0, (Number(o.stok) || 0) + addQty) } : o
-        ),
-      }));
+      const tgl = (tanggalISO || '').trim() || getTodayISO();
+      const actor = currentUser?.nama || 'Admin';
+      setDb((prev) => {
+        const currentTarget = prev.obat.find((o) => o.id === id);
+        if (!currentTarget) return prev;
+        const sebelum = Math.max(0, Number(currentTarget.stok) || 0);
+        const sesudah = sebelum + addQty;
+        const nextBatch = meta?.batchNo?.trim() || currentTarget.batchNo || '';
+        const nextExp = meta?.expiredDate?.trim() || currentTarget.expiredDate || '';
+        const nextSup = meta?.supplier?.trim() || currentTarget.supplier || '';
+        const logEntry: MedicineStockLog = {
+          id: Date.now(),
+          tanggalISO: tgl,
+          obatId: currentTarget.id,
+          kodeObat: currentTarget.kode,
+          namaObat: currentTarget.nama,
+          jenis: 'Masuk',
+          qty: addQty,
+          stokSebelum: sebelum,
+          stokSesudah: sesudah,
+          hargaProduksi: currentTarget.hargaProduksi,
+          hargaJual: currentTarget.harga,
+          batchNo: nextBatch,
+          expiredDate: nextExp,
+          supplier: nextSup,
+          keterangan: (keterangan || '').trim() || 'Restok obat masuk',
+          oleh: actor,
+        };
+        return {
+          ...prev,
+          obat: prev.obat.map((o) =>
+            o.id === id
+              ? {
+                  ...o,
+                  stok: sesudah,
+                  batchNo: nextBatch,
+                  expiredDate: nextExp,
+                  supplier: nextSup,
+                }
+              : o
+          ),
+          stokLogs: [logEntry, ...(prev.stokLogs || [])],
+        };
+      });
       showToast(
         `Stok ${target.nama} ditambah +${addQty} (total: ${target.stok + addQty}).`,
         'success'
       );
       return true;
     },
-    [canManageObat, db.obat, showToast]
+    [canManageObat, currentUser?.nama, db.obat, showToast]
   );
 
   const deleteMedicine = useCallback(
@@ -1026,6 +1151,7 @@ export function useClinicStore() {
       biayaJasa: number;
       tindakanItems?: ProcedureRecordItem[];
       resepItems: PrescriptionItem[];
+      dokterNama?: string;
       followUpDateISO?: string;
       followUpNote?: string;
     }): boolean => {
@@ -1056,6 +1182,11 @@ export function useClinicStore() {
       const tglLabel = formatISOToID(tglISO);
       const biayaJasa = Math.max(0, Number(payload.biayaJasa) || 0);
       const jenisLayanan = inferServiceFeeType(biayaJasa, payload.jenisLayanan);
+      const defaultDokter =
+        currentUser?.role === 'Dokter'
+          ? currentUser.nama
+          : db.users.find((u) => u.role === 'Dokter')?.nama || 'dr. Fahmi Achmad Darojat';
+      const dokterNama = (payload.dokterNama || '').trim() || defaultDokter;
       const cleanTindakan = (payload.tindakanItems || []).map((t) => ({
         ...t,
         qty: Math.max(1, Number(t.qty) || 1),
@@ -1067,10 +1198,17 @@ export function useClinicStore() {
         .map((t) => `${t.nama} x${t.qty}${t.catatan ? ` (${t.catatan})` : ''}`)
         .join('; ');
 
-      const cleanItems = payload.resepItems.map((k) => ({
-        ...k,
-        sub: (Number(k.harga) || 0) * (Number(k.qty) || 0),
-      }));
+      const cleanItems = payload.resepItems.map((k) => {
+        const med = db.obat.find((o) => o.id === k.id);
+        return {
+          ...k,
+          hargaProduksi:
+            k.hargaProduksi != null
+              ? Math.max(0, Number(k.hargaProduksi) || 0)
+              : Math.max(0, Number(med?.hargaProduksi) || 0),
+          sub: (Number(k.harga) || 0) * (Number(k.qty) || 0),
+        };
+      });
       const totalObat = cleanItems.reduce((sum, k) => sum + k.sub, 0);
       const subtotal = biayaJasa + totalTindakan + totalObat;
       const resepText = cleanItems
@@ -1085,10 +1223,30 @@ export function useClinicStore() {
       const trxId = rmId + 1;
 
       setDb((prev) => {
+        const outLogs: MedicineStockLog[] = [];
         const nextObat = prev.obat.map((o) => {
           const used = cleanItems.find((k) => k.id === o.id);
           if (!used) return o;
-          return { ...o, stok: Math.max(0, o.stok - used.qty) };
+          const sesudah = Math.max(0, o.stok - used.qty);
+          outLogs.push({
+            id: rmId + 10 + outLogs.length,
+            tanggalISO: tglISO,
+            obatId: o.id,
+            kodeObat: o.kode,
+            namaObat: o.nama,
+            jenis: 'Keluar',
+            qty: -used.qty,
+            stokSebelum: o.stok,
+            stokSesudah: sesudah,
+            hargaProduksi: o.hargaProduksi,
+            hargaJual: o.harga,
+            batchNo: o.batchNo,
+            expiredDate: o.expiredDate,
+            supplier: o.supplier,
+            keterangan: `Resep pasien ${ant.nama} (${ant.noRM})`,
+            oleh: currentUser?.nama || 'Dokter',
+          });
+          return { ...o, stok: sesudah };
         });
 
         const newRM: MedicalRecord = {
@@ -1117,6 +1275,7 @@ export function useClinicStore() {
           tindakanText,
           resepItems: cleanItems,
           resepText,
+          dokterNama,
           followUpDateISO: (payload.followUpDateISO || '').trim(),
           followUpNote: (payload.followUpNote || '').trim(),
           followUpDone: false,
@@ -1138,6 +1297,7 @@ export function useClinicStore() {
           biayaTindakan: totalTindakan,
           jenisLayanan,
           biayaJasa,
+          dokterNama,
           subtotal,
           diskon: 0,
           total: subtotal,
@@ -1155,6 +1315,7 @@ export function useClinicStore() {
         return {
           ...prev,
           obat: nextObat,
+          stokLogs: [...outLogs, ...(prev.stokLogs || [])],
           rm: [newRM, ...prev.rm],
           transaksi: [newTrx, ...prev.transaksi],
           antrean: nextAntrean,
@@ -1168,7 +1329,7 @@ export function useClinicStore() {
       );
       return true;
     },
-    [db.antrean, db.obat, showToast]
+    [currentUser?.nama, currentUser?.role, db.antrean, db.obat, db.users, showToast]
   );
 
   const updateMedicalRecord = useCallback(
@@ -1193,6 +1354,7 @@ export function useClinicStore() {
       tindakanItems?: ProcedureRecordItem[];
       resepItems: PrescriptionItem[];
       resepText: string;
+      dokterNama?: string;
       followUpDateISO?: string;
       followUpNote?: string;
       followUpDone?: boolean;
@@ -1214,10 +1376,17 @@ export function useClinicStore() {
       for (const k of existing.resepItems || []) {
         oldQtyMap.set(k.id, (oldQtyMap.get(k.id) || 0) + (Number(k.qty) || 0));
       }
-      const cleanItems = payload.resepItems.map((k) => ({
-        ...k,
-        sub: (Number(k.harga) || 0) * (Number(k.qty) || 0),
-      }));
+      const cleanItems = payload.resepItems.map((k) => {
+        const med = db.obat.find((o) => o.id === k.id);
+        return {
+          ...k,
+          hargaProduksi:
+            k.hargaProduksi != null
+              ? Math.max(0, Number(k.hargaProduksi) || 0)
+              : Math.max(0, Number(med?.hargaProduksi) || 0),
+          sub: (Number(k.harga) || 0) * (Number(k.qty) || 0),
+        };
+      });
       const newQtyMap = new Map<number, number>();
       for (const k of cleanItems) {
         newQtyMap.set(k.id, (newQtyMap.get(k.id) || 0) + (Number(k.qty) || 0));
@@ -1262,10 +1431,29 @@ export function useClinicStore() {
 
       let syncedTrx = false;
       setDb((prev) => {
+        const adjLogs: MedicineStockLog[] = [];
+        const baseId = Date.now();
         const nextObat = prev.obat.map((o) => {
           if (!affectedIds.has(o.id)) return o;
           const delta = (newQtyMap.get(o.id) || 0) - (oldQtyMap.get(o.id) || 0);
-          return { ...o, stok: Math.max(0, o.stok - delta) };
+          if (delta === 0) return o;
+          const sesudah = Math.max(0, o.stok - delta);
+          adjLogs.push({
+            id: baseId + adjLogs.length,
+            tanggalISO: tglISO,
+            obatId: o.id,
+            kodeObat: o.kode,
+            namaObat: o.nama,
+            jenis: delta > 0 ? 'Keluar' : 'Penyesuaian',
+            qty: -delta,
+            stokSebelum: o.stok,
+            stokSesudah: sesudah,
+            hargaProduksi: o.hargaProduksi,
+            hargaJual: o.harga,
+            keterangan: `Revisi resep RM ${existing.nama} (${existing.noRM})`,
+            oleh: currentUser?.nama || 'Dokter',
+          });
+          return { ...o, stok: sesudah };
         });
 
         const nextRM = prev.rm.map((r) =>
@@ -1293,6 +1481,10 @@ export function useClinicStore() {
                 tindakanText,
                 resepItems: cleanItems,
                 resepText,
+                dokterNama:
+                  payload.dokterNama != null
+                    ? payload.dokterNama.trim() || r.dokterNama || ''
+                    : r.dokterNama || '',
                 followUpDateISO:
                   payload.followUpDateISO != null
                     ? payload.followUpDateISO.trim()
@@ -1336,6 +1528,10 @@ export function useClinicStore() {
             tgl: tglLabel,
             jenisLayanan,
             biayaJasa,
+            dokterNama:
+              payload.dokterNama != null
+                ? payload.dokterNama.trim() || t.dokterNama || ''
+                : t.dokterNama || '',
             tindakanItems: cleanTindakan,
             biayaTindakan: totalTindakan,
             resepItems: cleanItems,
@@ -1350,7 +1546,13 @@ export function useClinicStore() {
           };
         });
 
-        return { ...prev, obat: nextObat, rm: nextRM, transaksi: nextTrx };
+        return {
+          ...prev,
+          obat: nextObat,
+          stokLogs: [...adjLogs, ...(prev.stokLogs || [])],
+          rm: nextRM,
+          transaksi: nextTrx,
+        };
       });
 
       showToast(
@@ -1519,6 +1721,150 @@ export function useClinicStore() {
     [showToast]
   );
 
+  // --- Pengeluaran Operasional (Admin only) ---
+  const saveExpense = useCallback(
+    (payload: {
+      id?: number;
+      tanggalISO: string;
+      kategori: ExpenseCategory;
+      deskripsi: string;
+      nominal: number;
+      metode: SinglePaymentMethod;
+      catatan?: string;
+    }): boolean => {
+      if (!isAdmin) {
+        showToast('Hanya Admin yang dapat mencatat pengeluaran operasional.', 'error');
+        return false;
+      }
+      const deskripsi = payload.deskripsi.trim();
+      const nominal = Math.max(0, Number(payload.nominal) || 0);
+      if (!deskripsi) {
+        showToast('Deskripsi pengeluaran wajib diisi.', 'error');
+        return false;
+      }
+      if (nominal <= 0) {
+        showToast('Nominal pengeluaran harus lebih dari 0.', 'error');
+        return false;
+      }
+      const clean: Omit<ExpenseEntry, 'id'> = {
+        tanggalISO: (payload.tanggalISO || '').trim() || getTodayISO(),
+        kategori: payload.kategori,
+        deskripsi,
+        nominal,
+        metode: payload.metode,
+        catatan: (payload.catatan || '').trim(),
+        oleh: currentUser?.nama || 'Admin',
+      };
+      setDb((prev) => {
+        const list = prev.pengeluaran || [];
+        if (payload.id) {
+          return {
+            ...prev,
+            pengeluaran: list.map((e) => (e.id === payload.id ? { ...e, ...clean } : e)),
+          };
+        }
+        return {
+          ...prev,
+          pengeluaran: [{ id: Date.now(), ...clean }, ...list],
+        };
+      });
+      showToast(
+        payload.id ? 'Pengeluaran operasional diperbarui.' : 'Pengeluaran operasional dicatat.',
+        'success'
+      );
+      return true;
+    },
+    [currentUser?.nama, isAdmin, showToast]
+  );
+
+  const deleteExpense = useCallback(
+    (id: number): boolean => {
+      if (!isAdmin) {
+        showToast('Hanya Admin yang dapat menghapus pengeluaran operasional.', 'error');
+        return false;
+      }
+      setDb((prev) => ({
+        ...prev,
+        pengeluaran: (prev.pengeluaran || []).filter((e) => e.id !== id),
+      }));
+      showToast('Data pengeluaran dihapus.', 'success');
+      return true;
+    },
+    [isAdmin, showToast]
+  );
+
+  // --- Arsip Surat Medis & Informed Consent ---
+  const archiveLetter = useCallback(
+    (entry: {
+      jenis: ArchivedLetterType;
+      nomorSurat: string;
+      tanggalSuratISO: string;
+      pasienId: number;
+      noRM: string;
+      namaPasien: string;
+      judul: string;
+      payload: ArchivedLetter['payload'];
+    }) => {
+      const todayISO = getTodayISO();
+      const nomor = (entry.nomorSurat || '-').trim();
+      setDb((prev) => {
+        const list = prev.arsipSurat || [];
+        const idx = list.findIndex(
+          (item) =>
+            item.jenis === entry.jenis &&
+            item.nomorSurat.toLowerCase() === nomor.toLowerCase() &&
+            item.noRM === entry.noRM
+        );
+        if (idx >= 0) {
+          const updated = list.map((item, i) =>
+            i === idx
+              ? {
+                  ...item,
+                  tanggalSuratISO: entry.tanggalSuratISO || todayISO,
+                  judul: entry.judul,
+                  payload: entry.payload,
+                  dibuatOleh: currentUser?.nama || item.dibuatOleh || '',
+                  dibuatPadaISO: todayISO,
+                }
+              : item
+          );
+          return { ...prev, arsipSurat: updated };
+        }
+        const newEntry: ArchivedLetter = {
+          id: Date.now(),
+          jenis: entry.jenis,
+          nomorSurat: nomor,
+          tanggalSuratISO: entry.tanggalSuratISO || todayISO,
+          pasienId: entry.pasienId,
+          noRM: entry.noRM || '-',
+          namaPasien: entry.namaPasien || '-',
+          judul: entry.judul,
+          dibuatOleh: currentUser?.nama || '',
+          dibuatPadaISO: todayISO,
+          payload: entry.payload,
+        };
+        return { ...prev, arsipSurat: [newEntry, ...list] };
+      });
+    },
+    [currentUser?.nama]
+  );
+
+  const deleteArchivedLetter = useCallback(
+    (id: number): boolean => {
+      if (!isAdmin) {
+        showToast('Hanya Admin yang dapat menghapus arsip surat.', 'error');
+        return false;
+      }
+      setDb((prev) => ({
+        ...prev,
+        arsipSurat: (prev.arsipSurat || []).filter((s) => s.id !== id),
+      }));
+      showToast('Arsip surat dihapus.', 'success');
+      return true;
+    },
+    [isAdmin, showToast]
+  );
+
   return {
     db,
     currentUser,
@@ -1559,5 +1905,9 @@ export function useClinicStore() {
     scheduleFollowUp,
     payTransaction,
     updateTransactionDate,
+    saveExpense,
+    deleteExpense,
+    archiveLetter,
+    deleteArchivedLetter,
   };
 }

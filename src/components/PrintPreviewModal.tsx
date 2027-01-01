@@ -8,7 +8,13 @@ import {
   getTransactionPaymentSummary,
 } from '../utils';
 import { formatLongDateID } from '../utils/penagihanPdf';
-import { exportInformedConsentPdf } from '../utils/suratKlinikPdf';
+import {
+  DEFAULT_IC_CLOSING,
+  DEFAULT_IC_OPENING,
+  DEFAULT_IC_POINTS,
+  exportInformedConsentPdf,
+  extractClinicCity,
+} from '../utils/suratKlinikPdf';
 import { numberToTerbilang } from '../utils/suratSakitPdf';
 import { ClinicLogo } from './ClinicLogo';
 import { Modal } from './Modal';
@@ -724,6 +730,19 @@ function PrintDocument({
     const d = payload.data;
     const p = d.patient;
     const isAgreed = d.keputusan === 'SETUJU';
+    const showInfoTable = Boolean(d.tampilkanInfoTindakan);
+    const kota = (d.kotaSurat || '').trim() || extractClinicCity(settings.info);
+    const giverName = d.pemberiNama.trim() || p.nama || '-';
+    const giverRel = d.pemberiHubungan.trim() || 'Diri Sendiri';
+    const openingText = (d.pembukaPernyataan || '').trim() || DEFAULT_IC_OPENING;
+    const statementPoints =
+      Array.isArray(d.poinPernyataan) && d.poinPernyataan.some((s) => s.trim())
+        ? d.poinPernyataan.map((s) => s.trim()).filter(Boolean)
+        : DEFAULT_IC_POINTS;
+    const closingText = (d.penutupPernyataan || '').trim() || DEFAULT_IC_CLOSING;
+    const clinicSignerName =
+      d.namaDokter.trim() || d.saksiKlinik.trim() || settings.nama || '';
+
     const infoRows = [
       { no: '1', label: 'Tindakan Medis', value: d.namaTindakan || '-', bold: true },
       { no: '2', label: 'Diagnosis / Dasar Medis', value: d.diagnosis || '-' },
@@ -740,7 +759,7 @@ function PrintDocument({
       <div className="space-y-4 text-[12px] leading-relaxed text-slate-900">
         {/* Kop Surat */}
         <div className="print-keep-together border-b-[3px] border-double border-[#1b6b4a] pb-3">
-          <div className="h-1.5 w-full bg-[#1b6b4a] mb-3 rounded-t-xs" />
+          <div className="mb-3 h-1.5 w-full rounded-t-xs bg-[#1b6b4a]" />
           <div className="flex items-center gap-3.5">
             <div className="h-12 w-12 shrink-0">
               <ClinicLogo idSuffix="printConsent" />
@@ -758,16 +777,22 @@ function PrintDocument({
         <div className="print-keep-with-next space-y-2.5">
           <div className="text-center">
             <h4 className="inline-block border-b-2 border-slate-900 pb-0.5 font-display text-[15px] font-bold tracking-wide">
-              SURAT {isAgreed ? 'PERSETUJUAN' : 'PENOLAKAN'} TINDAKAN MEDIS
+              {isAgreed ? 'SURAT PERNYATAAN BEROBAT' : 'SURAT PENOLAKAN TINDAKAN MEDIS'}
             </h4>
-            <div className={`mt-1 text-xs font-bold tracking-wider ${isAgreed ? 'text-[#1b6b4a]' : 'text-red-700'}`}>
-              (INFORMED CONSENT)
+            <div
+              className={`mt-1 text-xs font-bold tracking-wider ${
+                isAgreed ? 'text-[#1b6b4a]' : 'text-red-700'
+              }`}
+            >
+              {isAgreed
+                ? '(INFORMED CONSENT / PERSETUJUAN TINDAKAN)'
+                : '(INFORMED CONSENT / PENOLAKAN TINDAKAN)'}
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-300 bg-slate-50 px-3.5 py-2 text-[11px]">
             <div>
-              <span className="text-slate-500">Nomor Surat: </span>
+              <span className="text-slate-500">Nomor: </span>
               <span className="font-mono font-bold text-slate-900">{d.nomorSurat || '-'}</span>
             </div>
             <div>
@@ -781,15 +806,15 @@ function PrintDocument({
           </div>
         </div>
 
-        {/* I. Identitas Pasien */}
+        {/* I. Identitas Pasien & Pemberi Pernyataan */}
         <section>
           <div className="print-keep-with-next border-l-4 border-[#1b6b4a] bg-slate-100 px-3 py-1.5 text-[11px] font-bold tracking-wide text-[#1b6b4a]">
-            I. IDENTITAS PASIEN
+            I. IDENTITAS PASIEN &amp; PEMBERI PERNYATAAN
           </div>
           <table className="print-ic-table text-[11.5px]">
             <tbody>
               <tr>
-                <td className="w-48 border border-slate-300 px-3 py-1.5 text-slate-600">Nama Lengkap</td>
+                <td className="w-48 border border-slate-300 px-3 py-1.5 text-slate-600">Nama Pasien</td>
                 <td className="border border-slate-300 px-3 py-1.5 font-bold">{p.nama || '-'}</td>
               </tr>
               <tr className="bg-slate-50/70">
@@ -811,162 +836,161 @@ function PrintDocument({
                 </td>
               </tr>
               <tr>
-                <td className="border border-slate-300 px-3 py-1.5 align-top text-slate-600">Alamat Lengkap</td>
+                <td className="border border-slate-300 px-3 py-1.5 align-top text-slate-600">Alamat</td>
                 <td className="border border-slate-300 px-3 py-1.5">{p.alamat || '-'}</td>
               </tr>
+              {d.namaTindakan.trim() && (
+                <tr className="bg-slate-50/70">
+                  <td className="border border-slate-300 px-3 py-1.5 text-slate-600">
+                    Tindakan / Pemeriksaan
+                  </td>
+                  <td className="border border-slate-300 px-3 py-1.5 font-bold">
+                    {d.namaTindakan.trim()}
+                  </td>
+                </tr>
+              )}
+              {(giverRel !== 'Diri Sendiri' || giverName !== (p.nama || '-')) && (
+                <tr>
+                  <td className="border border-slate-300 px-3 py-1.5 text-slate-600">
+                    Pemberi Pernyataan
+                  </td>
+                  <td className="border border-slate-300 px-3 py-1.5">
+                    <strong>{giverName}</strong> ({giverRel})
+                    {d.pemberiUmur.trim() ? `, ${d.pemberiUmur.trim()}` : ''}
+                    {d.pemberiNik.trim() ? `, NIK: ${d.pemberiNik.trim()}` : ''}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </section>
 
-        {/* II. Pemberian Informasi Tindakan Medis */}
-        <section>
-          <div className="print-keep-with-next border-l-4 border-[#1b6b4a] bg-slate-100 px-3 py-1.5 text-[11px] font-bold tracking-wide text-[#1b6b4a]">
-            II. PEMBERIAN INFORMASI TINDAKAN MEDIS
-          </div>
-          <table className="print-ic-table text-[11.5px]">
-            <thead>
-              <tr className="bg-[#e7f3ee] text-[10.5px] font-bold text-[#1b6b4a]">
-                <th className="w-10 border border-slate-300 px-2 py-1.5 text-center">No</th>
-                <th className="w-44 border border-slate-300 px-3 py-1.5 text-left">Jenis Informasi</th>
-                <th className="border border-slate-300 px-3 py-1.5 text-left">Isi Penjelasan / Keterangan</th>
-                <th className="w-20 border border-slate-300 px-2 py-1.5 text-center">Paraf</th>
-              </tr>
-            </thead>
-            <tbody>
-              {infoRows.map((row, idx) => (
-                <tr
-                  key={row.no}
-                  className={`${idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} ${
-                    row.value.length > 350 ? 'print-allow-split' : ''
-                  }`}
-                >
-                  <td className="border border-slate-300 px-2 py-2 text-center align-top text-slate-500">
-                    {row.no}
-                  </td>
-                  <td className="border border-slate-300 px-3 py-2 align-top font-semibold text-slate-800">
-                    {row.label}
-                  </td>
-                  <td
-                    className={`border border-slate-300 px-3 py-2 align-top whitespace-pre-line ${
-                      row.bold ? 'font-bold text-slate-900' : 'text-slate-800'
+        {/* Opsional II. Tabel Rincian Informasi Tindakan Medis */}
+        {showInfoTable && (
+          <section>
+            <div className="print-keep-with-next border-l-4 border-[#1b6b4a] bg-slate-100 px-3 py-1.5 text-[11px] font-bold tracking-wide text-[#1b6b4a]">
+              II. RINCIAN INFORMASI TINDAKAN MEDIS
+            </div>
+            <table className="print-ic-table text-[11.5px]">
+              <thead>
+                <tr className="bg-[#e7f3ee] text-[10.5px] font-bold text-[#1b6b4a]">
+                  <th className="w-10 border border-slate-300 px-2 py-1.5 text-center">No</th>
+                  <th className="w-44 border border-slate-300 px-3 py-1.5 text-left">Jenis Informasi</th>
+                  <th className="border border-slate-300 px-3 py-1.5 text-left">Isi Penjelasan / Keterangan</th>
+                  <th className="w-20 border border-slate-300 px-2 py-1.5 text-center">Paraf</th>
+                </tr>
+              </thead>
+              <tbody>
+                {infoRows.map((row, idx) => (
+                  <tr
+                    key={row.no}
+                    className={`${idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} ${
+                      row.value.length > 350 ? 'print-allow-split' : ''
                     }`}
                   >
-                    {row.value}
-                  </td>
-                  <td className="border border-slate-300 px-2 py-2 align-top" />
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="mt-2 text-[10.5px] italic text-slate-600">
-            Dengan membubuhkan tanda tangan di bawah ini, pasien/keluarga menyatakan telah menerima dan memahami seluruh penjelasan di atas serta diberikan kesempatan untuk bertanya.
-          </p>
-        </section>
-
-        {/* III. Pernyataan Persetujuan / Penolakan */}
-        <section className="space-y-2.5">
-          <div>
-            <div className="print-keep-with-next border-l-4 border-[#1b6b4a] bg-slate-100 px-3 py-1.5 text-[11px] font-bold tracking-wide text-[#1b6b4a]">
-              III. PERNYATAAN {isAgreed ? 'PERSETUJUAN' : 'PENOLAKAN'}
-            </div>
-            <p className="mt-2 mb-1.5 text-[11.5px]">Yang bertanda tangan di bawah ini:</p>
-            <table className="print-ic-table text-[11.5px]">
-              <tbody>
-                <tr>
-                  <td className="w-48 border border-slate-300 px-3 py-1.5 text-slate-600">Nama Lengkap</td>
-                  <td className="border border-slate-300 px-3 py-1.5 font-bold">
-                    {d.pemberiNama || p.nama || '-'}
-                  </td>
-                </tr>
-                <tr className="bg-slate-50/70">
-                  <td className="border border-slate-300 px-3 py-1.5 text-slate-600">Hubungan dgn Pasien</td>
-                  <td className="border border-slate-300 px-3 py-1.5">
-                    {d.pemberiHubungan || 'Diri Sendiri'}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="border border-slate-300 px-3 py-1.5 text-slate-600">Umur / NIK</td>
-                  <td className="border border-slate-300 px-3 py-1.5">
-                    {d.pemberiUmur || '-'} &nbsp;/&nbsp; {d.pemberiNik || '-'}
-                  </td>
-                </tr>
-                <tr className="bg-slate-50/70">
-                  <td className="border border-slate-300 px-3 py-1.5 align-top text-slate-600">Alamat Lengkap</td>
-                  <td className="border border-slate-300 px-3 py-1.5">
-                    {d.pemberiAlamat || p.alamat || '-'}
-                  </td>
-                </tr>
+                    <td className="border border-slate-300 px-2 py-2 text-center align-top text-slate-500">
+                      {row.no}
+                    </td>
+                    <td className="border border-slate-300 px-3 py-2 align-top font-semibold text-slate-800">
+                      {row.label}
+                    </td>
+                    <td
+                      className={`border border-slate-300 px-3 py-2 align-top whitespace-pre-line ${
+                        row.bold ? 'font-bold text-slate-900' : 'text-slate-800'
+                      }`}
+                    >
+                      {row.value}
+                    </td>
+                    <td className="border border-slate-300 px-2 py-2 align-top" />
+                  </tr>
+                ))}
               </tbody>
             </table>
+          </section>
+        )}
+
+        {/* Pernyataan Berobat (Sesuai Format Tulisan Tangan) */}
+        <section className="space-y-3">
+          <div className="print-keep-with-next border-l-4 border-[#1b6b4a] bg-slate-100 px-3 py-1.5 text-[11px] font-bold tracking-wide text-[#1b6b4a]">
+            {showInfoTable
+              ? `III. PERNYATAAN ${isAgreed ? 'BEROBAT / PERSETUJUAN' : 'PENOLAKAN'}`
+              : `II. PERNYATAAN ${isAgreed ? 'BEROBAT / PERSETUJUAN' : 'PENOLAKAN'}`}
           </div>
 
-          <div className="print-keep-together space-y-2.5 pt-1">
-            <p className="text-[11.5px] leading-relaxed">
-              Setelah menerima dan memahami penjelasan dari dokter mengenai diagnosis, tujuan/indikasi, tata cara, risiko &amp; komplikasi, serta alternatif tindakan medis di atas, dengan ini saya menyatakan secara sadar dan tanpa paksaan dari pihak mana pun bahwa saya:
-            </p>
-            <div
-              className={`rounded-md border-2 px-4 py-3 text-center text-[13px] font-bold ${
-                isAgreed
-                  ? 'border-[#1b6b4a] bg-[#e7f3ee] text-[#1b6b4a]'
-                  : 'border-red-600 bg-red-50 text-red-700'
-              }`}
-            >
-              {isAgreed ? 'SETUJU' : 'MENOLAK'} dilakukan tindakan &ldquo;{d.namaTindakan || '-'}&rdquo; terhadap{' '}
-              {d.pemberiHubungan === 'Diri Sendiri'
+          {!isAgreed && (
+            <div className="rounded-md border-2 border-red-600 bg-red-50 px-4 py-2.5 text-center text-[13px] font-bold text-red-700">
+              MENOLAK dilakukan tindakan &ldquo;{d.namaTindakan || '-'}&rdquo; terhadap{' '}
+              {giverRel === 'Diri Sendiri'
                 ? 'diri saya sendiri'
                 : `pasien atas nama ${p.nama || '-'}`}.
             </div>
-            <p className="text-[10.5px] italic text-slate-600">
-              Saya memahami bahwa segala bentuk tindakan medis memiliki risiko yang tidak selalu dapat diprediksi. Saya bertanggung jawab penuh atas keputusan yang saya ambil ini.
-            </p>
-          </div>
+          )}
+
+          <p className="whitespace-pre-line text-[13px] leading-relaxed text-slate-900">
+            {openingText}
+          </p>
+
+          <p className="text-[13px] font-bold text-slate-900">
+            Adapun poin pernyataan saya sebagai berikut:
+          </p>
+
+          <ol className="list-decimal space-y-2 pl-6 text-[13px] leading-relaxed text-slate-900">
+            {statementPoints.map((pt, idx) => (
+              <li key={idx} className="pl-1">
+                {pt}
+              </li>
+            ))}
+          </ol>
+
+          <p className="whitespace-pre-line pt-1 text-[13px] leading-relaxed text-slate-900">
+            {closingText}
+          </p>
         </section>
 
-        {/* IV. Pengesahan & Tanda Tangan */}
-        <section className="print-keep-together pt-1">
-          <div className="border-l-4 border-[#1b6b4a] bg-slate-100 px-3 py-1.5 text-[11px] font-bold tracking-wide text-[#1b6b4a]">
-            IV. PENGESAHAN &amp; TANDA TANGAN
-          </div>
-          <div className="mt-2.5 text-right text-[11px] text-slate-700">
-            Ditetapkan pada tanggal {formatLongDateID(d.tanggalSuratISO)}
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-x-10 gap-y-7 text-center text-[11px]">
+        {/* Blok Tanda Tangan sesuai foto ke-2 */}
+        <section className="print-keep-together pt-4 text-[12.5px] text-slate-900">
+          <div className="grid grid-cols-2 gap-x-10 text-center">
+            <div />
+            <div className="mb-3">{kota}, {formatLongDateID(d.tanggalSuratISO)}</div>
+
             <div>
-              <div className="text-slate-600">
-                Yang Menyatakan ({d.pemberiHubungan || 'Pasien/Wali'}),
-              </div>
-              <div className="h-16" />
-              <div className="mx-auto w-52 border-t border-slate-400 pt-1.5 font-bold text-slate-900">
-                {d.pemberiNama || p.nama || '( .......................... )'}
+              <div className="font-semibold">Kel. Pasien</div>
+              <div className="h-20" />
+              <div>
+                {d.saksiKeluarga.trim()
+                  ? `( ${d.saksiKeluarga.trim()} )`
+                  : '( ................................ )'}
               </div>
             </div>
+
             <div>
-              <div className="text-slate-600">Dokter Pelaksana / Pemberi Informasi,</div>
-              <div className="h-16" />
-              <div className="mx-auto w-52 border-t border-slate-400 pt-1.5 font-bold text-slate-900">
-                {d.namaDokter || 'dr. Pemeriksa'}
-              </div>
-              {d.noSipDokter && <div className="text-[10px] text-slate-500">{d.noSipDokter}</div>}
-            </div>
-            <div>
-              <div className="text-slate-600">Saksi Keluarga / Pasien,</div>
-              <div className="h-16" />
-              <div className="mx-auto w-52 border-t border-slate-400 pt-1.5 font-bold text-slate-900">
-                {d.saksiKeluarga || '( .......................... )'}
+              <div className="font-semibold">Pemberi Izin / Pasien</div>
+              <div className="h-20" />
+              <div>
+                {giverName !== '-'
+                  ? `( ${giverName} )`
+                  : '( ................................ )'}
               </div>
             </div>
-            <div>
-              <div className="text-slate-600">Saksi Klinik / Petugas,</div>
-              <div className="h-16" />
-              <div className="mx-auto w-52 border-t border-slate-400 pt-1.5 font-bold text-slate-900">
-                {d.saksiKlinik || '( .......................... )'}
+
+            <div />
+            <div className="mt-8">
+              <div className="font-semibold">Pihak Klinik / Terapis</div>
+              <div className="h-20" />
+              <div>
+                {clinicSignerName
+                  ? `( ${clinicSignerName} )`
+                  : '( ................................ )'}
               </div>
+              {d.noSipDokter && (
+                <div className="mt-0.5 text-[10.5px] text-slate-500">{d.noSipDokter}</div>
+              )}
             </div>
           </div>
         </section>
 
         {/* Footer cetak */}
-        <div className="border-t border-slate-300 pt-2 text-[10px] italic text-slate-500 flex justify-between gap-2">
+        <div className="flex justify-between gap-2 border-t border-slate-300 pt-2 text-[10px] italic text-slate-500">
           <span>
             Informed Consent — {settings.nama} — RM {p.noRM || '-'}
           </span>

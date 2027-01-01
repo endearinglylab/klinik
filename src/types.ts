@@ -82,7 +82,33 @@ export interface Medicine {
   nama: string;
   satuan: string;
   harga: number;
+  hargaProduksi?: number;
+  tanggalInput?: string;
+  batchNo?: string;
+  expiredDate?: string;
+  supplier?: string;
   stok: number;
+}
+
+export type StockLogType = 'Stok Awal' | 'Masuk' | 'Keluar' | 'Penyesuaian';
+
+export interface MedicineStockLog {
+  id: number;
+  tanggalISO: string;
+  obatId: number;
+  kodeObat: string;
+  namaObat: string;
+  jenis: StockLogType;
+  qty: number;
+  stokSebelum: number;
+  stokSesudah: number;
+  hargaProduksi?: number;
+  hargaJual?: number;
+  batchNo?: string;
+  expiredDate?: string;
+  supplier?: string;
+  keterangan?: string;
+  oleh?: string;
 }
 
 export interface MedicinePackageItem {
@@ -133,6 +159,7 @@ export interface PrescriptionItem {
   id: number;
   nama: string;
   harga: number;
+  hargaProduksi?: number;
   qty: number;
   dosis: string;
   sub: number;
@@ -166,6 +193,7 @@ export interface MedicalRecord {
   tindakanText?: string;
   resepItems: PrescriptionItem[];
   resepText: string;
+  dokterNama?: string;
   followUpDateISO?: string;
   followUpNote?: string;
   followUpDone?: boolean;
@@ -201,6 +229,7 @@ export interface Transaction {
   biayaTindakan?: number;
   jenisLayanan?: ServiceFeeType;
   biayaJasa?: number;
+  dokterNama?: string;
   subtotal: number;
   diskon: number;
   total: number;
@@ -211,16 +240,58 @@ export interface Transaction {
   sisa?: number;
 }
 
+export type ExpenseCategory =
+  | 'Belanja Obat & Herbal'
+  | 'Gaji & Jasa Staf'
+  | 'Operasional & Listrik/Air'
+  | 'Sewa & Perawatan'
+  | 'ATK & Perlengkapan'
+  | 'Lainnya';
+
+export interface ExpenseEntry {
+  id: number;
+  tanggalISO: string;
+  kategori: ExpenseCategory;
+  deskripsi: string;
+  nominal: number;
+  metode: SinglePaymentMethod;
+  catatan?: string;
+  oleh?: string;
+}
+
+export type ArchivedLetterType = 'informed_consent' | 'sakit' | 'sehat' | 'rujukan';
+
+export interface ArchivedLetter {
+  id: number;
+  jenis: ArchivedLetterType;
+  nomorSurat: string;
+  tanggalSuratISO: string;
+  pasienId: number;
+  noRM: string;
+  namaPasien: string;
+  judul: string;
+  dibuatOleh?: string;
+  dibuatPadaISO: string;
+  payload:
+    | InformedConsentData
+    | SickLeaveLetterData
+    | HealthyCertificateData
+    | ReferralLetterData;
+}
+
 export interface ClinicDatabase {
   settings: ClinicSettings;
   users: StaffUser[];
   pasien: Patient[];
   antrean: QueueItem[];
   obat: Medicine[];
+  stokLogs: MedicineStockLog[];
   paketObat: MedicinePackage[];
   tindakan: ProcedureItem[];
   rm: MedicalRecord[];
   transaksi: Transaction[];
+  pengeluaran: ExpenseEntry[];
+  arsipSurat: ArchivedLetter[];
   icd10: ICD10Item[];
   calledQueueId?: number | null;
   calledAt?: string;
@@ -301,7 +372,12 @@ export interface ReferralLetterData {
 export interface InformedConsentData {
   nomorSurat: string;
   tanggalSuratISO: string;
+  kotaSurat?: string;
   keputusan: 'SETUJU' | 'MENOLAK';
+  tampilkanInfoTindakan?: boolean;
+  pembukaPernyataan?: string;
+  poinPernyataan?: string[];
+  penutupPernyataan?: string;
   namaTindakan: string;
   diagnosis: string;
   tujuanIndikasi: string;

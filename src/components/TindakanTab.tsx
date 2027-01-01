@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { FileSignature, Pencil, Plus, RotateCcw, Save, Search, Trash2 } from 'lucide-react';
 import {
+  ArchivedLetter,
+  ArchivedLetterType,
   ClinicSettings,
   MedicalRecord,
   Patient,
@@ -30,6 +32,16 @@ interface TindakanTabProps {
   }) => { ok: boolean; item?: ProcedureItem };
   onDeleteProcedure: (id: number) => boolean;
   onPrint: (payload: PrintPayload) => void;
+  onArchiveLetter?: (entry: {
+    jenis: ArchivedLetterType;
+    nomorSurat: string;
+    tanggalSuratISO: string;
+    pasienId: number;
+    noRM: string;
+    namaPasien: string;
+    judul: string;
+    payload: ArchivedLetter['payload'];
+  }) => void;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -52,6 +64,7 @@ export function TindakanTab({
   onSaveProcedure,
   onDeleteProcedure,
   onPrint,
+  onArchiveLetter,
   onNotify,
 }: TindakanTabProps) {
   const [editId, setEditId] = useState<number | undefined>(undefined);
@@ -432,6 +445,7 @@ export function TindakanTab({
         records={records}
         initialProcedure={consentProc}
         onPrint={onPrint}
+        onArchiveLetter={onArchiveLetter}
         onNotify={onNotify}
       />
 

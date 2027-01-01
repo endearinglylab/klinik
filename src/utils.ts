@@ -2,18 +2,24 @@ import {
   AccentTheme,
   AppFontFamily,
   AppFontScale,
+  ArchivedLetter,
+  ArchivedLetterType,
   ClinicDatabase,
   DashboardSectionId,
+  ExpenseCategory,
+  ExpenseEntry,
   MedicalRecord,
   Medicine,
   MedicinePackage,
   MedicinePackageItem,
+  MedicineStockLog,
   Patient,
   PaymentEntry,
   ProcedureItem,
   QueueItem,
   ServiceFeeType,
   SinglePaymentMethod,
+  StockLogType,
   TabId,
   Transaction,
 } from './types';
@@ -305,6 +311,21 @@ export function daysBetweenISO(fromISO: string, toISO: string): number {
   return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
 }
 
+export function getDaysUntilExpiry(expiredDate?: string): number | null {
+  if (!expiredDate || !/^\d{4}-\d{2}-\d{2}$/.test(expiredDate.trim())) return null;
+  return daysBetweenISO(getTodayISO(), expiredDate.trim());
+}
+
+export function getExpiryStatus(
+  expiredDate?: string
+): 'none' | 'expired' | 'soon' | 'safe' {
+  const days = getDaysUntilExpiry(expiredDate);
+  if (days === null) return 'none';
+  if (days < 0) return 'expired';
+  if (days <= 30) return 'soon';
+  return 'safe';
+}
+
 export function formatISOToID(isoStr: string): string {
   if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) {
     return new Date().toLocaleDateString('id-ID');
@@ -410,7 +431,9 @@ export function escapeCSV(val: string | number): string {
 }
 
 export function downloadTextFile(filename: string, content: string, mimeType: string): void {
-  const blob = new Blob([content], { type: mimeType });
+  const isCsv = mimeType.includes('csv') || filename.toLowerCase().endsWith('.csv');
+  const body = isCsv && !content.startsWith('\uFEFF') ? `\uFEFF${content}` : content;
+  const blob = new Blob([body], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -530,12 +553,55 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
     ? parsed.obat.map((o, idx) => ({
         ...o,
         id: Number(o.id) || Date.now() + idx,
-        kode: o.kode || `OBT-${String(idx + 1).padStart(3, '0')}`,
+        kode: String(o.kode || '').trim() || `OBT-${String(idx + 1).padStart(3, '0')}`,
         nama: String(o.nama || ''),
         satuan: String(o.satuan || 'Strip'),
-        harga: Number(o.harga) || 0,
-        stok: Number(o.stok) || 0,
+        harga: Math.max(0, Number(o.harga) || 0),
+        hargaProduksi:
+          o.hargaProduksi != null ? Math.max(0, Number(o.hargaProduksi) || 0) : 0,
+        tanggalInput:
+          typeof o.tanggalInput === 'string' && o.tanggalInput.trim()
+            ? o.tanggalInput.trim()
+            : '',
+        batchNo: typeof o.batchNo === 'string' ? o.batchNo.trim() : '',
+        expiredDate: typeof o.expiredDate === 'string' ? o.expiredDate.trim() : '',
+        supplier: typeof o.supplier === 'string' ? o.supplier.trim() : '',
+        stok: Math.max(0, Number(o.stok) || 0),
       }))
+    : [];
+
+  const validLogTypes = new Set<StockLogType>([
+    'Stok Awal',
+    'Masuk',
+    'Keluar',
+    'Penyesuaian',
+  ]);
+  const stokLogs: MedicineStockLog[] = Array.isArray(parsed.stokLogs)
+    ? parsed.stokLogs
+        .filter((l) => l && typeof l.namaObat === 'string')
+        .map((l, idx) => ({
+          id: Number(l.id) || Date.now() + idx,
+          tanggalISO:
+            typeof l.tanggalISO === 'string' && l.tanggalISO.trim()
+              ? l.tanggalISO.trim()
+              : getTodayISO(),
+          obatId: Number(l.obatId) || 0,
+          kodeObat: String(l.kodeObat || '-').trim(),
+          namaObat: String(l.namaObat || '').trim(),
+          jenis: validLogTypes.has(l.jenis) ? l.jenis : 'Penyesuaian',
+          qty: Number(l.qty) || 0,
+          stokSebelum: Math.max(0, Number(l.stokSebelum) || 0),
+          stokSesudah: Math.max(0, Number(l.stokSesudah) || 0),
+          hargaProduksi:
+            l.hargaProduksi != null ? Math.max(0, Number(l.hargaProduksi) || 0) : undefined,
+          hargaJual:
+            l.hargaJual != null ? Math.max(0, Number(l.hargaJual) || 0) : undefined,
+          batchNo: typeof l.batchNo === 'string' ? l.batchNo.trim() : '',
+          expiredDate: typeof l.expiredDate === 'string' ? l.expiredDate.trim() : '',
+          supplier: typeof l.supplier === 'string' ? l.supplier.trim() : '',
+          keterangan: typeof l.keterangan === 'string' ? l.keterangan : '',
+          oleh: typeof l.oleh === 'string' ? l.oleh : '',
+        }))
     : [];
 
   const paketObat: MedicinePackage[] = Array.isArray(parsed.paketObat)
@@ -603,6 +669,7 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
               ? r.tindakanText
               : tindakanItems.map((t) => `${t.nama} x${t.qty}`).join('; '),
           resepItems: Array.isArray(r.resepItems) ? r.resepItems : [],
+          dokterNama: typeof r.dokterNama === 'string' ? r.dokterNama.trim() : '',
           followUpDateISO: typeof r.followUpDateISO === 'string' ? r.followUpDateISO : '',
           followUpNote: typeof r.followUpNote === 'string' ? r.followUpNote : '',
           followUpDone: Boolean(r.followUpDone),
@@ -676,6 +743,7 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
           obatIds: Array.isArray(t.obatIds) ? t.obatIds : [],
           tindakanItems,
           biayaTindakan,
+          dokterNama: typeof t.dokterNama === 'string' ? t.dokterNama.trim() : '',
           subtotal,
           diskon: Math.min(diskon, subtotal),
           total: netTotal,
@@ -686,6 +754,61 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
           sisa,
         };
       })
+    : [];
+
+  const validExpenseCategories = new Set<ExpenseCategory>([
+    'Belanja Obat & Herbal',
+    'Gaji & Jasa Staf',
+    'Operasional & Listrik/Air',
+    'Sewa & Perawatan',
+    'ATK & Perlengkapan',
+    'Lainnya',
+  ]);
+  const pengeluaran: ExpenseEntry[] = Array.isArray(parsed.pengeluaran)
+    ? parsed.pengeluaran
+        .filter((e) => e && typeof e.deskripsi === 'string' && e.deskripsi.trim())
+        .map((e, idx) => ({
+          id: Number(e.id) || Date.now() + idx,
+          tanggalISO:
+            typeof e.tanggalISO === 'string' && e.tanggalISO.trim()
+              ? e.tanggalISO.trim()
+              : getTodayISO(),
+          kategori: validExpenseCategories.has(e.kategori) ? e.kategori : 'Lainnya',
+          deskripsi: e.deskripsi.trim(),
+          nominal: Math.max(0, Number(e.nominal) || 0),
+          metode: validSingleMethods.has(e.metode) ? e.metode : 'Tunai',
+          catatan: typeof e.catatan === 'string' ? e.catatan.trim() : '',
+          oleh: typeof e.oleh === 'string' ? e.oleh.trim() : '',
+        }))
+    : [];
+
+  const validLetterTypes = new Set<ArchivedLetterType>([
+    'informed_consent',
+    'sakit',
+    'sehat',
+    'rujukan',
+  ]);
+  const arsipSurat: ArchivedLetter[] = Array.isArray(parsed.arsipSurat)
+    ? parsed.arsipSurat
+        .filter((s) => s && validLetterTypes.has(s.jenis) && s.payload)
+        .map((s, idx) => ({
+          ...s,
+          id: Number(s.id) || Date.now() + idx,
+          nomorSurat: String(s.nomorSurat || '-').trim(),
+          tanggalSuratISO:
+            typeof s.tanggalSuratISO === 'string' && s.tanggalSuratISO.trim()
+              ? s.tanggalSuratISO.trim()
+              : getTodayISO(),
+          pasienId: Number(s.pasienId) || 0,
+          noRM: String(s.noRM || '-').trim(),
+          namaPasien: String(s.namaPasien || '-').trim(),
+          judul: String(s.judul || 'Surat Medis').trim(),
+          dibuatOleh: typeof s.dibuatOleh === 'string' ? s.dibuatOleh.trim() : '',
+          dibuatPadaISO:
+            typeof s.dibuatPadaISO === 'string' && s.dibuatPadaISO.trim()
+              ? s.dibuatPadaISO.trim()
+              : getTodayISO(),
+        }))
     : [];
 
   const icd10 = Array.isArray(parsed.icd10) && parsed.icd10.length > 0
@@ -716,10 +839,13 @@ export function normalizeDatabase(raw: unknown, fallback: ClinicDatabase): Clini
     pasien,
     antrean,
     obat,
+    stokLogs,
     paketObat,
     tindakan,
     rm,
     transaksi,
+    pengeluaran,
+    arsipSurat,
     icd10,
     calledQueueId:
       typeof parsed.calledQueueId === 'number' ? parsed.calledQueueId : null,

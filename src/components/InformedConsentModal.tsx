@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FileDown, Printer, UserCheck } from 'lucide-react';
 import {
+  ArchivedLetter,
+  ArchivedLetterType,
   ClinicSettings,
   InformedConsentData,
   MedicalRecord,
@@ -11,10 +13,15 @@ import {
 } from '../types';
 import { getTodayISO } from '../utils';
 import {
+  DEFAULT_IC_CLOSING,
+  DEFAULT_IC_OPENING,
+  DEFAULT_IC_POINTS,
   exportInformedConsentPdf,
+  extractClinicCity,
   getConsentTemplateForProcedure,
   getDefaultNomorInformedConsent,
 } from '../utils/suratKlinikPdf';
+import { RotateCcw } from 'lucide-react';
 import { Modal } from './Modal';
 
 interface InformedConsentModalProps {
@@ -29,6 +36,16 @@ interface InformedConsentModalProps {
   initialPatient?: Patient | null;
   initialProcedure?: ProcedureItem | null;
   onPrint: (payload: PrintPayload) => void;
+  onArchiveLetter?: (entry: {
+    jenis: ArchivedLetterType;
+    nomorSurat: string;
+    tanggalSuratISO: string;
+    pasienId: number;
+    noRM: string;
+    namaPasien: string;
+    judul: string;
+    payload: ArchivedLetter['payload'];
+  }) => void;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -53,6 +70,7 @@ export function InformedConsentModal({
   initialPatient,
   initialProcedure,
   onPrint,
+  onArchiveLetter,
   onNotify,
 }: InformedConsentModalProps) {
   const doctorUsers = useMemo(
@@ -64,7 +82,12 @@ export function InformedConsentModal({
   const [selectedProcId, setSelectedProcId] = useState<string>('');
   const [nomorSurat, setNomorSurat] = useState('');
   const [tanggalSuratISO, setTanggalSuratISO] = useState(getTodayISO());
+  const [kotaSurat, setKotaSurat] = useState('Purbalingga');
   const [keputusan, setKeputusan] = useState<'SETUJU' | 'MENOLAK'>('SETUJU');
+  const [tampilkanInfoTindakan, setTampilkanInfoTindakan] = useState(false);
+  const [pembukaPernyataan, setPembukaPernyataan] = useState(DEFAULT_IC_OPENING);
+  const [poinPernyataan, setPoinPernyataan] = useState<string[]>([...DEFAULT_IC_POINTS]);
+  const [penutupPernyataan, setPenutupPernyataan] = useState(DEFAULT_IC_CLOSING);
   const [namaTindakan, setNamaTindakan] = useState('');
   const [diagnosis, setDiagnosis] = useState('');
   const [tujuanIndikasi, setTujuanIndikasi] = useState('');
@@ -110,7 +133,12 @@ export function InformedConsentModal({
     setSelectedPatientId(p ? String(p.id) : '');
     setSelectedProcId(proc ? String(proc.id) : '');
     setTanggalSuratISO(today);
+    setKotaSurat(extractClinicCity(settings.info));
     setKeputusan('SETUJU');
+    setTampilkanInfoTindakan(Boolean(initialProcedure));
+    setPembukaPernyataan(DEFAULT_IC_OPENING);
+    setPoinPernyataan([...DEFAULT_IC_POINTS]);
+    setPenutupPernyataan(DEFAULT_IC_CLOSING);
     setNomorSurat(
       p ? getDefaultNomorInformedConsent(p, today, settings.nama) : ''
     );
@@ -129,7 +157,7 @@ export function InformedConsentModal({
     setSaksiKlinik(currentUser.nama || '');
     setNamaDokter(defaultDoctor);
     setNoSipDokter('');
-  }, [open, initialPatient, initialProcedure, patients, procedures, records, currentUser, doctorUsers, settings.nama]);
+  }, [open, initialPatient, initialProcedure, patients, procedures, records, currentUser, doctorUsers, settings.nama, settings.info]);
 
   const handleSelectPatientChange = (idStr: string) => {
     setSelectedPatientId(idStr);
@@ -169,8 +197,8 @@ export function InformedConsentModal({
       onNotify('Pilih pasien terlebih dahulu.', 'error');
       return null;
     }
-    if (!namaTindakan.trim()) {
-      onNotify('Nama tindakan medis wajib diisi.', 'error');
+    if (tampilkanInfoTindakan && !namaTindakan.trim()) {
+      onNotify('Nama tindakan medis wajib diisi jika rincian tindakan disertakan.', 'error');
       return null;
     }
     return {
@@ -178,7 +206,12 @@ export function InformedConsentModal({
         nomorSurat.trim() ||
         getDefaultNomorInformedConsent(activePatient, tanggalSuratISO, settings.nama),
       tanggalSuratISO,
+      kotaSurat: kotaSurat.trim() || 'Purbalingga',
       keputusan,
+      tampilkanInfoTindakan,
+      pembukaPernyataan: pembukaPernyataan.trim() || DEFAULT_IC_OPENING,
+      poinPernyataan: poinPernyataan.map((s) => s.trim()).filter(Boolean),
+      penutupPernyataan: penutupPernyataan.trim() || DEFAULT_IC_CLOSING,
       namaTindakan: namaTindakan.trim(),
       diagnosis: diagnosis.trim(),
       tujuanIndikasi: tujuanIndikasi.trim(),
@@ -199,12 +232,28 @@ export function InformedConsentModal({
     };
   };
 
+  const archiveCurrent = (data: InformedConsentData) => {
+    onArchiveLetter?.({
+      jenis: 'informed_consent',
+      nomorSurat: data.nomorSurat,
+      tanggalSuratISO: data.tanggalSuratISO,
+      pasienId: data.patient.id,
+      noRM: data.patient.noRM,
+      namaPasien: data.patient.nama,
+      judul: data.namaTindakan
+        ? `Informed Consent — ${data.namaTindakan}`
+        : 'Surat Pernyataan / Informed Consent',
+      payload: data,
+    });
+  };
+
   const handleExportPdf = () => {
     const data = buildData();
     if (!data) return;
     try {
       const fileName = exportInformedConsentPdf(settings, data);
-      onNotify(`Surat Informed Consent berhasil diekspor: ${fileName}`, 'success');
+      archiveCurrent(data);
+      onNotify(`Surat Informed Consent berhasil diekspor & diarsipkan: ${fileName}`, 'success');
     } catch {
       onNotify('Gagal membuat file PDF Informed Consent.', 'error');
     }
@@ -213,6 +262,7 @@ export function InformedConsentModal({
   const handlePreviewPrint = () => {
     const data = buildData();
     if (!data) return;
+    archiveCurrent(data);
     onClose();
     onPrint({ kind: 'informed_consent', data });
   };
@@ -349,10 +399,86 @@ export function InformedConsentModal({
           </div>
         </div>
 
-        {/* Informasi Tindakan Medis */}
+        {/* Isi Surat Pernyataan Berobat (Sesuai Template Klinik) */}
+        <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold text-[#1b6b4a] dark:text-emerald-400">
+              Isi Surat Pernyataan Berobat (5 Poin)
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPembukaPernyataan(DEFAULT_IC_OPENING);
+                setPoinPernyataan([...DEFAULT_IC_POINTS]);
+                setPenutupPernyataan(DEFAULT_IC_CLOSING);
+              }}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-[#1b6b4a] dark:text-slate-300"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Kembalikan Default
+            </button>
+          </div>
+          <div>
+            <label htmlFor="icPembuka" className={labelCls}>
+              Kalimat Pembuka
+            </label>
+            <textarea
+              id="icPembuka"
+              rows={2}
+              value={pembukaPernyataan}
+              onChange={(e) => setPembukaPernyataan(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <div className={labelCls}>Poin Pernyataan</div>
+            {poinPernyataan.map((pt, idx) => (
+              <div key={idx} className="flex items-start gap-2">
+                <span className="pt-2 text-xs font-bold text-slate-500 w-4 shrink-0">
+                  {idx + 1}.
+                </span>
+                <textarea
+                  rows={2}
+                  value={pt}
+                  onChange={(e) =>
+                    setPoinPernyataan((prev) =>
+                      prev.map((x, i) => (i === idx ? e.target.value : x))
+                    )
+                  }
+                  className={inputCls}
+                />
+              </div>
+            ))}
+          </div>
+          <div>
+            <label htmlFor="icPenutup" className={labelCls}>
+              Penutup &amp; Doa
+            </label>
+            <textarea
+              id="icPenutup"
+              rows={2}
+              value={penutupPernyataan}
+              onChange={(e) => setPenutupPernyataan(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        {/* Informasi Tindakan Medis (Opsional Tabel Rincian A4 Multi-halaman) */}
         <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
-          <div className="text-xs font-bold text-[#1b6b4a] dark:text-emerald-400">
-            Informasi Tindakan Medis
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold text-[#1b6b4a] dark:text-emerald-400">
+              Informasi Tindakan Medis
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={tampilkanInfoTindakan}
+                onChange={(e) => setTampilkanInfoTindakan(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-[#1b6b4a] focus:ring-[#1b6b4a]"
+              />
+              Sertakan tabel rincian informasi tindakan di surat (bisa &gt;1 halaman A4)
+            </label>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
@@ -549,33 +675,33 @@ export function InformedConsentModal({
             </div>
             <div>
               <label htmlFor="icSaksiKeluarga" className={labelCls}>
-                Saksi Keluarga / Pasien
+                Kel. Pasien (Kiri)
               </label>
               <input
                 id="icSaksiKeluarga"
                 type="text"
                 value={saksiKeluarga}
                 onChange={(e) => setSaksiKeluarga(e.target.value)}
-                placeholder="Nama saksi keluarga"
+                placeholder="Nama keluarga pasien"
                 className={inputCls}
               />
             </div>
             <div>
-              <label htmlFor="icSaksiKlinik" className={labelCls}>
-                Saksi Klinik / Petugas
+              <label htmlFor="icKota" className={labelCls}>
+                Kota Tanda Tangan
               </label>
               <input
-                id="icSaksiKlinik"
+                id="icKota"
                 type="text"
-                value={saksiKlinik}
-                onChange={(e) => setSaksiKlinik(e.target.value)}
-                placeholder="Nama petugas klinik"
+                value={kotaSurat}
+                onChange={(e) => setKotaSurat(e.target.value)}
+                placeholder="Purbalingga"
                 className={inputCls}
               />
             </div>
             <div>
               <label htmlFor="icDokter" className={labelCls}>
-                Dokter Pelaksana
+                Pihak Klinik / Terapis
               </label>
               <input
                 id="icDokter"
@@ -585,7 +711,20 @@ export function InformedConsentModal({
                 className={inputCls}
               />
             </div>
-            <div className="sm:col-span-3">
+            <div className="sm:col-span-2">
+              <label htmlFor="icSaksiKlinik" className={labelCls}>
+                Nama Petugas Alternatif (opsional)
+              </label>
+              <input
+                id="icSaksiKlinik"
+                type="text"
+                value={saksiKlinik}
+                onChange={(e) => setSaksiKlinik(e.target.value)}
+                placeholder="Dipakai bila nama dokter dikosongkan"
+                className={inputCls}
+              />
+            </div>
+            <div>
               <label htmlFor="icSip" className={labelCls}>
                 No. SIP Dokter (Opsional)
               </label>

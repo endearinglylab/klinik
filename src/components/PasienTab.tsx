@@ -16,8 +16,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  ArchivedLetter,
+  ArchivedLetterType,
   ClinicSettings,
   HealthyCertificateData,
+  InformedConsentData,
   MedicalRecord,
   Patient,
   PrintPayload,
@@ -27,6 +30,8 @@ import {
   StaffUser,
   Transaction,
 } from '../types';
+import { formatISOToID } from '../utils';
+import { exportInformedConsentPdf } from '../utils/suratKlinikPdf';
 import {
   downloadTextFile,
   escapeCSV,
@@ -97,12 +102,24 @@ interface PasienTabProps {
   procedures: ProcedureItem[];
   records: MedicalRecord[];
   transactions: Transaction[];
+  arsipSurat: ArchivedLetter[];
   onSavePatient: (
     payload: Omit<Patient, 'id' | 'noRM'> & { id?: number },
     alsoQueue: boolean
   ) => { ok: boolean; patient?: Patient };
   onDeletePatient: (id: number) => void;
   onPrint: (payload: PrintPayload) => void;
+  onArchiveLetter?: (entry: {
+    jenis: ArchivedLetterType;
+    nomorSurat: string;
+    tanggalSuratISO: string;
+    pasienId: number;
+    noRM: string;
+    namaPasien: string;
+    judul: string;
+    payload: ArchivedLetter['payload'];
+  }) => void;
+  onDeleteArchivedLetter?: (id: number) => boolean;
   onNavigateDashboard: () => void;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -115,9 +132,12 @@ export function PasienTab({
   procedures,
   records,
   transactions,
+  arsipSurat,
   onSavePatient,
   onDeletePatient,
   onPrint,
+  onArchiveLetter,
+  onDeleteArchivedLetter,
   onNavigateDashboard,
   onNotify,
 }: PasienTabProps) {
@@ -222,12 +242,26 @@ export function PasienTab({
     };
   };
 
+  const archiveSick = (data: SickLeaveLetterData) => {
+    onArchiveLetter?.({
+      jenis: 'sakit',
+      nomorSurat: data.nomorSurat,
+      tanggalSuratISO: data.tanggalSuratISO,
+      pasienId: data.patient.id,
+      noRM: data.patient.noRM,
+      namaPasien: data.patient.nama,
+      judul: `Surat Keterangan Sakit (${data.jumlahHari} hari)`,
+      payload: data,
+    });
+  };
+
   const handleExportSickPdf = () => {
     const data = buildSickLetterData();
     if (!data) return;
     try {
       const fileName = exportSuratSakitPdf(settings, data);
-      onNotify(`Surat keterangan sakit berhasil diekspor: ${fileName}`, 'success');
+      archiveSick(data);
+      onNotify(`Surat keterangan sakit berhasil diekspor & diarsipkan: ${fileName}`, 'success');
     } catch {
       onNotify('Gagal membuat file PDF surat keterangan sakit.', 'error');
     }
@@ -294,12 +328,26 @@ export function PasienTab({
     };
   };
 
+  const archiveHealthy = (data: HealthyCertificateData) => {
+    onArchiveLetter?.({
+      jenis: 'sehat',
+      nomorSurat: data.nomorSurat,
+      tanggalSuratISO: data.tanggalSuratISO,
+      pasienId: data.patient.id,
+      noRM: data.patient.noRM,
+      namaPasien: data.patient.nama,
+      judul: `Surat Keterangan Sehat${data.keperluan ? ` — ${data.keperluan}` : ''}`,
+      payload: data,
+    });
+  };
+
   const handleExportHealthyPdf = () => {
     const data = buildHealthyData();
     if (!data) return;
     try {
       const fileName = exportSuratSehatPdf(settings, data);
-      onNotify(`Surat keterangan sehat berhasil diekspor: ${fileName}`, 'success');
+      archiveHealthy(data);
+      onNotify(`Surat keterangan sehat berhasil diekspor & diarsipkan: ${fileName}`, 'success');
     } catch {
       onNotify('Gagal membuat file PDF surat keterangan sehat.', 'error');
     }
@@ -372,14 +420,58 @@ export function PasienTab({
     };
   };
 
+  const archiveReferral = (data: ReferralLetterData) => {
+    onArchiveLetter?.({
+      jenis: 'rujukan',
+      nomorSurat: data.nomorSurat,
+      tanggalSuratISO: data.tanggalSuratISO,
+      pasienId: data.patient.id,
+      noRM: data.patient.noRM,
+      namaPasien: data.patient.nama,
+      judul: `Surat Rujukan${data.tujuanFaskes ? ` — ${data.tujuanFaskes}` : ''}`,
+      payload: data,
+    });
+  };
+
   const handleExportReferralPdf = () => {
     const data = buildReferralData();
     if (!data) return;
     try {
       const fileName = exportSuratRujukanPdf(settings, data);
-      onNotify(`Surat rujukan berhasil diekspor: ${fileName}`, 'success');
+      archiveReferral(data);
+      onNotify(`Surat rujukan berhasil diekspor & diarsipkan: ${fileName}`, 'success');
     } catch {
       onNotify('Gagal membuat file PDF surat rujukan.', 'error');
+    }
+  };
+
+  const handleReprintArchived = (letter: ArchivedLetter) => {
+    setHistoryPatientNoRM(null);
+    if (letter.jenis === 'informed_consent') {
+      onPrint({ kind: 'informed_consent', data: letter.payload as InformedConsentData });
+    } else if (letter.jenis === 'sakit') {
+      onPrint({ kind: 'sakit', data: letter.payload as SickLeaveLetterData });
+    } else if (letter.jenis === 'sehat') {
+      onPrint({ kind: 'sehat', data: letter.payload as HealthyCertificateData });
+    } else {
+      onPrint({ kind: 'rujukan', data: letter.payload as ReferralLetterData });
+    }
+  };
+
+  const handleExportArchivedPdf = (letter: ArchivedLetter) => {
+    try {
+      if (letter.jenis === 'informed_consent') {
+        exportInformedConsentPdf(settings, letter.payload as InformedConsentData);
+      } else if (letter.jenis === 'sakit') {
+        exportSuratSakitPdf(settings, letter.payload as SickLeaveLetterData);
+      } else if (letter.jenis === 'sehat') {
+        exportSuratSehatPdf(settings, letter.payload as HealthyCertificateData);
+      } else {
+        exportSuratRujukanPdf(settings, letter.payload as ReferralLetterData);
+      }
+      onNotify(`PDF "${letter.judul}" berhasil diunduh.`, 'success');
+    } catch {
+      onNotify('Gagal mengekspor PDF arsip surat.', 'error');
     }
   };
 
@@ -1511,6 +1603,90 @@ export function PasienTab({
             })}
           </div>
         )}
+
+        {/* Arsip Surat Medis & Informed Consent Pasien */}
+        {(() => {
+          const patientLetters = (arsipSurat || []).filter(
+            (s) => s.noRM === historyPatientNoRM
+          );
+          const jenisBadge = (j: ArchivedLetterType) =>
+            j === 'informed_consent'
+              ? { label: 'Informed Consent', cls: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300' }
+              : j === 'sakit'
+                ? { label: 'Surat Sakit', cls: 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' }
+                : j === 'sehat'
+                  ? { label: 'Surat Sehat', cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' }
+                  : { label: 'Surat Rujukan', cls: 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300' };
+          return (
+            <div className="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800">
+              <h4 className="mb-2.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                <FileSignature className="h-3.5 w-3.5 text-[#1b6b4a] dark:text-emerald-400" />
+                Arsip Surat Medis &amp; Informed Consent ({patientLetters.length})
+              </h4>
+              {patientLetters.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-slate-200 px-3.5 py-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  Belum ada arsip surat untuk pasien ini. Surat yang dicetak atau diekspor PDF akan tersimpan otomatis di sini.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {patientLetters.map((letter) => {
+                    const badge = jenisBadge(letter.jenis);
+                    return (
+                      <div
+                        key={letter.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-950/50"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${badge.cls}`}>
+                              {badge.label}
+                            </span>
+                            <span className="font-semibold text-slate-900 dark:text-slate-100">
+                              {letter.judul}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                            No: <span className="font-mono">{letter.nomorSurat}</span> ·{' '}
+                            {formatISOToID(letter.tanggalSuratISO)}
+                            {letter.dibuatOleh ? ` · ${letter.dibuatOleh}` : ''}
+                          </div>
+                        </div>
+                        <div className="inline-flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleReprintArchived(letter)}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                          >
+                            <Printer className="h-3 w-3" />
+                            Cetak
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleExportArchivedPdf(letter)}
+                            className="inline-flex items-center gap-1 rounded-md bg-[#1b6b4a] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#0f4c35]"
+                          >
+                            <FileDown className="h-3 w-3" />
+                            PDF
+                          </button>
+                          {isAdmin && onDeleteArchivedLetter && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteArchivedLetter(letter.id)}
+                              title="Hapus arsip surat"
+                              className="inline-flex items-center rounded-md border border-slate-200 bg-white p-1 text-red-600 hover:bg-red-50 dark:border-slate-700 dark:bg-slate-900 dark:text-red-400 dark:hover:bg-red-950/40"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </Modal>
 
       {/* Modal Surat Keterangan Sakit */}
@@ -1533,6 +1709,7 @@ export function PasienTab({
               onClick={() => {
                 const data = buildSickLetterData();
                 if (!data) return;
+                archiveSick(data);
                 setSickTarget(null);
                 onPrint({ kind: 'sakit', data });
               }}
@@ -1955,6 +2132,7 @@ export function PasienTab({
         records={records}
         initialPatient={consentTarget}
         onPrint={onPrint}
+        onArchiveLetter={onArchiveLetter}
         onNotify={onNotify}
       />
 
@@ -1978,6 +2156,7 @@ export function PasienTab({
               onClick={() => {
                 const data = buildHealthyData();
                 if (!data) return;
+                archiveHealthy(data);
                 setHealthyTarget(null);
                 onPrint({ kind: 'sehat', data });
               }}
@@ -2213,6 +2392,7 @@ export function PasienTab({
               onClick={() => {
                 const data = buildReferralData();
                 if (!data) return;
+                archiveReferral(data);
                 setReferralTarget(null);
                 onPrint({ kind: 'rujukan', data });
               }}

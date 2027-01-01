@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   CheckCircle2,
+  Download,
   Lock,
   Package,
   Pencil,
@@ -12,23 +14,51 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { Medicine, MedicinePackage, MedicinePackageItem, Transaction } from '../types';
-import { formatRupiah } from '../utils';
+import {
+  Medicine,
+  MedicinePackage,
+  MedicinePackageItem,
+  MedicineStockLog,
+  StockLogType,
+  Transaction,
+} from '../types';
+import {
+  downloadTextFile,
+  escapeCSV,
+  formatISOToID,
+  formatRupiah,
+  getDaysUntilExpiry,
+  getExpiryStatus,
+  getTodayISO,
+} from '../utils';
 import { ConfirmModal, Modal } from './Modal';
 
 interface ObatTabProps {
   medicines: Medicine[];
+  stockLogs: MedicineStockLog[];
   medicinePackages: MedicinePackage[];
   transactions: Transaction[];
   canManage: boolean;
   onSaveMedicine: (payload: {
     id?: number;
+    kode?: string;
     nama: string;
     satuan: string;
     harga: number;
+    hargaProduksi?: number;
+    tanggalInput?: string;
+    batchNo?: string;
+    expiredDate?: string;
+    supplier?: string;
     stok: number;
   }) => boolean;
-  onAddStock: (id: number, qty: number) => boolean;
+  onAddStock: (
+    id: number,
+    qty: number,
+    keterangan?: string,
+    tanggalISO?: string,
+    meta?: { batchNo?: string; expiredDate?: string; supplier?: string }
+  ) => boolean;
   onDeleteMedicine: (id: number) => boolean;
   onSavePackage: (payload: {
     id?: number;
@@ -43,6 +73,7 @@ interface ObatTabProps {
 
 export function ObatTab({
   medicines,
+  stockLogs,
   medicinePackages,
   transactions,
   canManage,
@@ -53,20 +84,38 @@ export function ObatTab({
   onDeletePackage,
   onNotify,
 }: ObatTabProps) {
-  const [subTab, setSubTab] = useState<'stok' | 'paket'>('stok');
+  const [subTab, setSubTab] = useState<'stok' | 'monitoring' | 'paket'>('stok');
 
   // Stok obat state
   const [editId, setEditId] = useState<number | undefined>(undefined);
-  const [editKode, setEditKode] = useState('');
+  const [kode, setKode] = useState('');
   const [nama, setNama] = useState('');
   const [satuan, setSatuan] = useState('Strip');
+  const [hargaProduksi, setHargaProduksi] = useState('');
   const [harga, setHarga] = useState('');
+  const [tanggalInput, setTanggalInput] = useState(() => getTodayISO());
+  const [batchNo, setBatchNo] = useState('');
+  const [expiredDate, setExpiredDate] = useState('');
+  const [supplier, setSupplier] = useState('');
   const [stok, setStok] = useState('');
   const [search, setSearch] = useState('');
+
+  // Monitoring stok state
+  const [monSearch, setMonSearch] = useState('');
+  const [monStatus, setMonStatus] = useState<
+    'all' | 'habis' | 'menipis' | 'aman' | 'ed' | 'soon_ed'
+  >('all');
+  const [logSearch, setLogSearch] = useState('');
+  const [logJenis, setLogJenis] = useState<'all' | StockLogType>('all');
 
   // Stock modal
   const [stockTarget, setStockTarget] = useState<Medicine | null>(null);
   const [stockQty, setStockQty] = useState(10);
+  const [stockDate, setStockDate] = useState(() => getTodayISO());
+  const [stockBatch, setStockBatch] = useState('');
+  const [stockExp, setStockExp] = useState('');
+  const [stockSup, setStockSup] = useState('');
+  const [stockNote, setStockNote] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Medicine | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
 
@@ -100,6 +149,77 @@ export function ObatTab({
         o.nama.toLowerCase().includes(q) || o.kode.toLowerCase().includes(q)
     );
   }, [medicines, search]);
+
+  const monStats = useMemo(() => {
+    let totalUnit = 0;
+    let totalModal = 0;
+    let totalJual = 0;
+    let habis = 0;
+    let menipis = 0;
+    let expired = 0;
+    let soonExpired = 0;
+    for (const m of medicines) {
+      const s = Math.max(0, Number(m.stok) || 0);
+      const hp = Math.max(0, Number(m.hargaProduksi) || 0);
+      const hj = Math.max(0, Number(m.harga) || 0);
+      totalUnit += s;
+      totalModal += s * hp;
+      totalJual += s * hj;
+      if (s === 0) habis += 1;
+      else if (s <= 5) menipis += 1;
+      const expStatus = getExpiryStatus(m.expiredDate);
+      if (expStatus === 'expired') expired += 1;
+      else if (expStatus === 'soon') soonExpired += 1;
+    }
+    return {
+      totalSku: medicines.length,
+      totalUnit,
+      totalModal,
+      totalJual,
+      estimasiMargin: totalJual - totalModal,
+      habis,
+      menipis,
+      expired,
+      soonExpired,
+      perluRestok: habis + menipis,
+      perhatianEd: expired + soonExpired,
+    };
+  }, [medicines]);
+
+  const filteredMonitoring = useMemo(() => {
+    const q = monSearch.trim().toLowerCase();
+    return medicines.filter((m) => {
+      const expStatus = getExpiryStatus(m.expiredDate);
+      if (monStatus === 'habis' && m.stok !== 0) return false;
+      if (monStatus === 'menipis' && !(m.stok > 0 && m.stok <= 5)) return false;
+      if (monStatus === 'aman' && !(m.stok > 5)) return false;
+      if (monStatus === 'ed' && expStatus !== 'expired') return false;
+      if (monStatus === 'soon_ed' && expStatus !== 'soon' && expStatus !== 'expired')
+        return false;
+      if (!q) return true;
+      return (
+        m.nama.toLowerCase().includes(q) ||
+        m.kode.toLowerCase().includes(q) ||
+        (m.batchNo || '').toLowerCase().includes(q) ||
+        (m.supplier || '').toLowerCase().includes(q) ||
+        (m.tanggalInput || '').toLowerCase().includes(q)
+      );
+    });
+  }, [medicines, monSearch, monStatus]);
+
+  const filteredLogs = useMemo(() => {
+    const q = logSearch.trim().toLowerCase();
+    return (stockLogs || []).filter((l) => {
+      if (logJenis !== 'all' && l.jenis !== logJenis) return false;
+      if (!q) return true;
+      return (
+        l.namaObat.toLowerCase().includes(q) ||
+        l.kodeObat.toLowerCase().includes(q) ||
+        (l.keterangan || '').toLowerCase().includes(q) ||
+        (l.oleh || '').toLowerCase().includes(q)
+      );
+    });
+  }, [stockLogs, logSearch, logJenis]);
 
   const filteredPackages = useMemo(() => {
     const q = pkgSearch.trim().toLowerCase();
@@ -138,12 +258,25 @@ export function ObatTab({
     ? pkgDraftNormalTotal - parsedPkgCustomHarga!
     : 0;
 
+  // Live margin preview in form
+  const draftHargaProd = Math.max(0, Number(hargaProduksi) || 0);
+  const draftHargaJual = Math.max(0, Number(harga) || 0);
+  const showMarginPreview = hargaProduksi.trim() !== '' || harga.trim() !== '';
+  const draftMargin = draftHargaJual - draftHargaProd;
+  const draftMarginPct =
+    draftHargaProd > 0 ? Math.round((draftMargin / draftHargaProd) * 100) : null;
+
   const resetForm = () => {
     setEditId(undefined);
-    setEditKode('');
+    setKode('');
     setNama('');
     setSatuan('Strip');
+    setHargaProduksi('');
     setHarga('');
+    setTanggalInput(getTodayISO());
+    setBatchNo('');
+    setExpiredDate('');
+    setSupplier('');
     setStok('');
   };
 
@@ -161,9 +294,15 @@ export function ObatTab({
   const handleSave = () => {
     const ok = onSaveMedicine({
       id: editId,
+      kode: kode.trim() || undefined,
       nama,
       satuan,
       harga: Number(harga) || 0,
+      hargaProduksi: Number(hargaProduksi) || 0,
+      tanggalInput: tanggalInput || getTodayISO(),
+      batchNo: batchNo.trim() || undefined,
+      expiredDate: expiredDate.trim() || undefined,
+      supplier: supplier.trim() || undefined,
       stok: Number(stok) || 0,
     });
     if (ok) resetForm();
@@ -171,18 +310,105 @@ export function ObatTab({
 
   const handleEdit = (o: Medicine) => {
     setEditId(o.id);
-    setEditKode(o.kode);
+    setKode(o.kode);
     setNama(o.nama);
     setSatuan(o.satuan || 'Strip');
+    setHargaProduksi(
+      typeof o.hargaProduksi === 'number' ? String(o.hargaProduksi) : ''
+    );
     setHarga(String(o.harga));
+    setTanggalInput(o.tanggalInput || getTodayISO());
+    setBatchNo(o.batchNo || '');
+    setExpiredDate(o.expiredDate || '');
+    setSupplier(o.supplier || '');
     setStok(String(o.stok));
+    setSubTab('stok');
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const openStockModal = (o: Medicine) => {
+    setStockTarget(o);
+    setStockQty(10);
+    setStockDate(getTodayISO());
+    setStockBatch(o.batchNo || '');
+    setStockExp(o.expiredDate || '');
+    setStockSup(o.supplier || '');
+    setStockNote('');
   };
 
   const handleAddStockConfirm = () => {
     if (!stockTarget) return;
-    const ok = onAddStock(stockTarget.id, stockQty);
+    const ok = onAddStock(
+      stockTarget.id,
+      stockQty,
+      stockNote.trim() || undefined,
+      stockDate || getTodayISO(),
+      {
+        batchNo: stockBatch.trim() || undefined,
+        expiredDate: stockExp.trim() || undefined,
+        supplier: stockSup.trim() || undefined,
+      }
+    );
     if (ok) setStockTarget(null);
+  };
+
+  const handleExportMonitoringCsv = () => {
+    const headers = [
+      'Kode Obat',
+      'Nama Obat',
+      'Satuan',
+      'No. Batch',
+      'Supplier',
+      'Tanggal Input',
+      'Tanggal Expired',
+      'Harga Produksi',
+      'Harga Jual',
+      'Margin/Unit',
+      'Stok',
+      'Nilai Modal',
+      'Nilai Jual',
+      'Status Stok',
+      'Status ED',
+    ];
+    const rows = filteredMonitoring.map((m) => {
+      const hp = Math.max(0, Number(m.hargaProduksi) || 0);
+      const hj = Math.max(0, Number(m.harga) || 0);
+      const s = Math.max(0, Number(m.stok) || 0);
+      const status = s === 0 ? 'Habis' : s <= 5 ? 'Menipis' : 'Aman';
+      const expStatus = getExpiryStatus(m.expiredDate);
+      const edLabel =
+        expStatus === 'expired'
+          ? 'Kadaluarsa'
+          : expStatus === 'soon'
+            ? 'Mendekati ED'
+            : expStatus === 'safe'
+              ? 'Aman'
+              : '-';
+      return [
+        escapeCSV(m.kode),
+        escapeCSV(m.nama),
+        escapeCSV(m.satuan),
+        escapeCSV(m.batchNo || '-'),
+        escapeCSV(m.supplier || '-'),
+        escapeCSV(m.tanggalInput ? formatISOToID(m.tanggalInput) : '-'),
+        escapeCSV(m.expiredDate ? formatISOToID(m.expiredDate) : '-'),
+        escapeCSV(hp),
+        escapeCSV(hj),
+        escapeCSV(hj - hp),
+        escapeCSV(s),
+        escapeCSV(s * hp),
+        escapeCSV(s * hj),
+        escapeCSV(status),
+        escapeCSV(edLabel),
+      ].join(',');
+    });
+    const csv = [headers.join(','), ...rows].join('\n');
+    downloadTextFile(
+      `monitoring-stok-obat-${getTodayISO()}.csv`,
+      csv,
+      'text/csv;charset=utf-8;'
+    );
+    onNotify?.('Laporan monitoring stok berhasil diunduh (CSV).', 'success');
   };
 
   const handleAddPkgItem = () => {
@@ -240,8 +466,8 @@ export function ObatTab({
 
   return (
     <div className="space-y-5">
-      {/* Sub-navigation: Stok Obat & Herbal | Paket Obat */}
-      <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+      {/* Sub-navigation: Stok Obat & Herbal | Monitoring Stok | Paket Obat */}
+      <div className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
         <button
           type="button"
           onClick={() => setSubTab('stok')}
@@ -253,6 +479,29 @@ export function ObatTab({
         >
           <Pill className="h-3.5 w-3.5" />
           Stok Obat &amp; Herbal ({medicines.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('monitoring')}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            subTab === 'monitoring'
+              ? 'bg-[#1b6b4a] text-white'
+              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+          }`}
+        >
+          <Activity className="h-3.5 w-3.5" />
+          Monitoring Stok
+          {monStats.perluRestok > 0 && (
+            <span
+              className={`ml-0.5 rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                subTab === 'monitoring'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300'
+              }`}
+            >
+              {monStats.perluRestok}
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -276,10 +525,23 @@ export function ObatTab({
               className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
             >
               <h2 className="mb-4 font-display text-base font-bold text-slate-900 dark:text-slate-100">
-                {editId ? `Edit Item (${editKode})` : 'Tambah Item Obat / Herbal'}
+                {editId ? `Edit Item (${kode || '-'})` : 'Tambah Item Obat / Herbal'}
               </h2>
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
+                  <label htmlFor="oKode" className={labelCls}>
+                    Kode Obat
+                  </label>
+                  <input
+                    id="oKode"
+                    type="text"
+                    value={kode}
+                    onChange={(e) => setKode(e.target.value.toUpperCase())}
+                    placeholder="Otomatis (OBT-XXX)"
+                    className={`${inputCls} font-mono uppercase`}
+                  />
+                </div>
+                <div className="sm:col-span-2 lg:col-span-2">
                   <label htmlFor="oNama" className={labelCls}>
                     Nama Obat / Herbal *
                   </label>
@@ -303,6 +565,32 @@ export function ObatTab({
                     onChange={(e) => setSatuan(e.target.value)}
                     placeholder="Strip / Botol / Kapsul"
                     className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="oTglInput" className={labelCls}>
+                    Tanggal Input
+                  </label>
+                  <input
+                    id="oTglInput"
+                    type="date"
+                    value={tanggalInput}
+                    onChange={(e) => setTanggalInput(e.target.value)}
+                    className={`${inputCls} font-mono`}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="oHargaProd" className={labelCls}>
+                    Harga Produksi / Modal (Rp)
+                  </label>
+                  <input
+                    id="oHargaProd"
+                    type="number"
+                    min={0}
+                    value={hargaProduksi}
+                    onChange={(e) => setHargaProduksi(e.target.value)}
+                    placeholder="6000"
+                    className={`${inputCls} font-mono tabular-nums`}
                   />
                 </div>
                 <div>
@@ -333,7 +621,80 @@ export function ObatTab({
                     className={`${inputCls} font-mono tabular-nums`}
                   />
                 </div>
+                <div>
+                  <label htmlFor="oBatch" className={labelCls}>
+                    No. Batch
+                  </label>
+                  <input
+                    id="oBatch"
+                    type="text"
+                    value={batchNo}
+                    onChange={(e) => setBatchNo(e.target.value)}
+                    placeholder="Contoh: B2601A"
+                    className={`${inputCls} font-mono`}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="oExp" className={labelCls}>
+                    Tanggal Kadaluarsa (ED)
+                  </label>
+                  <input
+                    id="oExp"
+                    type="date"
+                    value={expiredDate}
+                    onChange={(e) => setExpiredDate(e.target.value)}
+                    className={`${inputCls} font-mono`}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="oSupplier" className={labelCls}>
+                    Nama Supplier / Distributor
+                  </label>
+                  <input
+                    id="oSupplier"
+                    type="text"
+                    value={supplier}
+                    onChange={(e) => setSupplier(e.target.value)}
+                    placeholder="Contoh: PT Kimia Farma / CV Herbal Nusantara"
+                    className={inputCls}
+                  />
+                </div>
               </div>
+
+              {showMarginPreview && (
+                <div
+                  className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2 text-xs ${
+                    draftMargin < 0
+                      ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300'
+                      : 'border-emerald-200 bg-emerald-50/70 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300'
+                  }`}
+                >
+                  <span className="tabular-nums">
+                    Margin/unit:{' '}
+                    <strong className="font-mono">
+                      {formatRupiah(draftMargin)}
+                    </strong>
+                    {draftMarginPct !== null && (
+                      <span className="ml-1.5 font-semibold">
+                        ({draftMarginPct > 0 ? `+${draftMarginPct}` : draftMarginPct}%)
+                      </span>
+                    )}
+                  </span>
+                  {draftMargin < 0 ? (
+                    <span className="font-semibold">
+                      Peringatan: Harga jual lebih rendah dari harga produksi.
+                    </span>
+                  ) : (
+                    <span className="text-emerald-700/80 dark:text-emerald-300/80 tabular-nums">
+                      Estimasi nilai stok modal:{' '}
+                      <strong className="font-mono">
+                        {formatRupiah(draftHargaProd * Math.max(0, Number(stok) || 0))}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+              )}
+
               <div className="mt-4 flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -387,12 +748,15 @@ export function ObatTab({
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[660px] border-collapse text-left text-sm">
+              <table className="w-full min-w-[960px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
                     <th className="px-5 py-3">Kode</th>
                     <th className="px-4 py-3">Nama Obat / Herbal</th>
-                    <th className="px-4 py-3 text-right">Harga</th>
+                    <th className="px-4 py-3">Tgl Input</th>
+                    <th className="px-4 py-3 text-right">Harga Produksi</th>
+                    <th className="px-4 py-3 text-right">Harga Jual</th>
+                    <th className="px-4 py-3 text-right">Margin</th>
                     <th className="px-4 py-3 text-right">Stok</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-5 py-3 text-right">Aksi</th>
@@ -401,13 +765,15 @@ export function ObatTab({
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filtered.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+                      <td colSpan={9} className="px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
                         Belum ada data obat / herbal.
                       </td>
                     </tr>
                   ) : (
                     filtered.map((o) => {
                       const used = usedMedicineIds.has(o.id);
+                      const hp = Math.max(0, Number(o.hargaProduksi) || 0);
+                      const margin = o.harga - hp;
                       const statusLabel =
                         o.stok === 0 ? 'Habis' : o.stok <= 5 ? 'Menipis' : 'Aman';
                       const statusCls =
@@ -419,19 +785,60 @@ export function ObatTab({
 
                       return (
                         <tr key={o.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                          <td className="px-5 py-3 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                          <td className="px-5 py-3 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
                             {o.kode}
                           </td>
                           <td className="px-4 py-3">
-                            <span className="font-semibold text-slate-900 dark:text-slate-100">
-                              {o.nama}
-                            </span>{' '}
-                            <span className="text-xs text-slate-500 dark:text-slate-400">
-                              ({o.satuan})
-                            </span>
+                            <div>
+                              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                {o.nama}
+                              </span>{' '}
+                              <span className="text-xs text-slate-500 dark:text-slate-400">
+                                ({o.satuan})
+                              </span>
+                            </div>
+                            {(o.batchNo || o.supplier || o.expiredDate) && (
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500 dark:text-slate-400">
+                                {o.batchNo && <span className="font-mono">Batch: {o.batchNo}</span>}
+                                {o.supplier && <span>· {o.supplier}</span>}
+                                {o.expiredDate && (
+                                  <span
+                                    className={
+                                      getExpiryStatus(o.expiredDate) === 'expired'
+                                        ? 'font-semibold text-red-600 dark:text-red-400'
+                                        : getExpiryStatus(o.expiredDate) === 'soon'
+                                          ? 'font-semibold text-amber-700 dark:text-amber-400'
+                                          : ''
+                                    }
+                                  >
+                                    · ED {formatISOToID(o.expiredDate)}
+                                    {getExpiryStatus(o.expiredDate) === 'expired'
+                                      ? ' (Kadaluarsa)'
+                                      : getExpiryStatus(o.expiredDate) === 'soon'
+                                        ? ` (${getDaysUntilExpiry(o.expiredDate)} hr)`
+                                        : ''}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </td>
-                          <td className="px-4 py-3 text-right font-mono text-xs font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+                          <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                            {o.tanggalInput ? formatISOToID(o.tanggalInput) : '-'}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                            {formatRupiah(hp)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono text-xs font-medium text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
                             {formatRupiah(o.harga)}
+                          </td>
+                          <td
+                            className={`px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums whitespace-nowrap ${
+                              margin < 0
+                                ? 'text-red-600 dark:text-red-400'
+                                : 'text-emerald-700 dark:text-emerald-400'
+                            }`}
+                          >
+                            {formatRupiah(margin)}
                           </td>
                           <td className="px-4 py-3 text-right font-mono text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                             {o.stok}
@@ -444,10 +851,7 @@ export function ObatTab({
                               <div className="inline-flex items-center justify-end gap-1">
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setStockTarget(o);
-                                    setStockQty(10);
-                                  }}
+                                  onClick={() => openStockModal(o)}
                                   className="inline-flex items-center gap-1 rounded-md bg-[#1b6b4a] px-2.5 py-1.5 text-xs font-medium text-white hover:bg-[#0f4c35] whitespace-nowrap shrink-0"
                                 >
                                   <Plus className="h-3.5 w-3.5" />
@@ -489,6 +893,379 @@ export function ObatTab({
             </div>
           </div>
         </>
+      ) : subTab === 'monitoring' ? (
+        <div className="space-y-5">
+          {/* KPI Summary Strip */}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Total Item (SKU)
+              </p>
+              <p className="mt-1 font-display text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                {monStats.totalSku}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Total Unit Stok
+              </p>
+              <p className="mt-1 font-display text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                {monStats.totalUnit.toLocaleString('id-ID')}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Nilai Modal Stok
+              </p>
+              <p className="mt-1 font-mono text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                {formatRupiah(monStats.totalModal)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Potensi Omzet &amp; Margin
+              </p>
+              <p className="mt-1 font-mono text-base font-bold text-[#1b6b4a] dark:text-emerald-400 tabular-nums">
+                {formatRupiah(monStats.totalJual)}
+              </p>
+              <p className="mt-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 tabular-nums">
+                Est. margin {formatRupiah(monStats.estimasiMargin)}
+              </p>
+            </div>
+            <div className="col-span-2 rounded-xl border border-slate-200 bg-white p-4 lg:col-span-1 dark:border-slate-800 dark:bg-slate-900">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Perlu Restok / ED
+              </p>
+              <p
+                className={`mt-1 font-display text-2xl font-bold tabular-nums ${
+                  monStats.perluRestok > 0 || monStats.perhatianEd > 0
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-700 dark:text-emerald-400'
+                }`}
+              >
+                {monStats.perluRestok} / {monStats.perhatianEd}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                {monStats.habis} habis · {monStats.menipis} menipis · {monStats.perhatianEd} ED/≤30hr
+              </p>
+            </div>
+          </div>
+
+          {/* Monitoring Stok Table */}
+          <div className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+              <div>
+                <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+                  Monitoring Valuasi &amp; Status Stok Obat
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                  {filteredMonitoring.length} item ditampilkan · Pantau modal, harga jual, margin, batch, supplier, &amp; ED
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-full sm:w-56">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={monSearch}
+                    onChange={(e) => setMonSearch(e.target.value)}
+                    placeholder="Cari nama, kode, batch, supplier..."
+                    className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+                <select
+                  value={monStatus}
+                  onChange={(e) =>
+                    setMonStatus(
+                      e.target.value as
+                        | 'all'
+                        | 'habis'
+                        | 'menipis'
+                        | 'aman'
+                        | 'ed'
+                        | 'soon_ed'
+                    )
+                  }
+                  aria-label="Filter status stok"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                >
+                  <option value="all">Semua Status</option>
+                  <option value="habis">Habis (0)</option>
+                  <option value="menipis">Menipis (1–5)</option>
+                  <option value="aman">Aman (&gt;5)</option>
+                  <option value="soon_ed">Mendekati ED (≤30 hr) / ED</option>
+                  <option value="ed">Sudah Kadaluarsa</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={handleExportMonitoringCsv}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Export CSV
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1040px] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
+                    <th className="px-5 py-3">Kode</th>
+                    <th className="px-4 py-3">Nama Obat &amp; Satuan</th>
+                    <th className="px-4 py-3">Tgl Input</th>
+                    <th className="px-4 py-3 text-right">Harga Produksi</th>
+                    <th className="px-4 py-3 text-right">Harga Jual</th>
+                    <th className="px-4 py-3 text-right">Margin/Unit</th>
+                    <th className="px-4 py-3 text-right">Stok</th>
+                    <th className="px-4 py-3 text-right">Nilai Modal</th>
+                    <th className="px-4 py-3 text-right">Nilai Jual</th>
+                    <th className="px-4 py-3">Status</th>
+                    {canManage && <th className="px-5 py-3 text-right">Aksi</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {filteredMonitoring.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={canManage ? 11 : 10}
+                        className="px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-400"
+                      >
+                        Tidak ada data obat yang sesuai filter.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredMonitoring.map((m) => {
+                      const hp = Math.max(0, Number(m.hargaProduksi) || 0);
+                      const hj = Math.max(0, Number(m.harga) || 0);
+                      const s = Math.max(0, Number(m.stok) || 0);
+                      const margin = hj - hp;
+                      const nilaiModal = s * hp;
+                      const nilaiJual = s * hj;
+                      const statusLabel =
+                        s === 0 ? 'Habis' : s <= 5 ? 'Menipis' : 'Aman';
+                      const statusCls =
+                        s === 0
+                          ? 'text-red-700 dark:text-red-400'
+                          : s <= 5
+                            ? 'text-amber-700 dark:text-amber-400'
+                            : 'text-emerald-700 dark:text-emerald-400';
+
+                      return (
+                        <tr
+                          key={m.id}
+                          className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                        >
+                          <td className="px-5 py-3 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                            {m.kode}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div>
+                              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                {m.nama}
+                              </span>{' '}
+                              <span className="text-xs text-slate-500 dark:text-slate-400">
+                                ({m.satuan})
+                              </span>
+                            </div>
+                            {(m.batchNo || m.supplier || m.expiredDate) && (
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500 dark:text-slate-400">
+                                {m.batchNo && <span className="font-mono">Batch: {m.batchNo}</span>}
+                                {m.supplier && <span>· {m.supplier}</span>}
+                                {m.expiredDate && (
+                                  <span
+                                    className={
+                                      getExpiryStatus(m.expiredDate) === 'expired'
+                                        ? 'font-semibold text-red-600 dark:text-red-400'
+                                        : getExpiryStatus(m.expiredDate) === 'soon'
+                                          ? 'font-semibold text-amber-700 dark:text-amber-400'
+                                          : ''
+                                    }
+                                  >
+                                    · ED {formatISOToID(m.expiredDate)}
+                                    {getExpiryStatus(m.expiredDate) === 'expired'
+                                      ? ' (Kadaluarsa)'
+                                      : getExpiryStatus(m.expiredDate) === 'soon'
+                                        ? ` (${getDaysUntilExpiry(m.expiredDate)} hr)`
+                                        : ''}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                            {m.tanggalInput ? formatISOToID(m.tanggalInput) : '-'}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                            {formatRupiah(hp)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono text-xs font-medium text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
+                            {formatRupiah(hj)}
+                          </td>
+                          <td
+                            className={`px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums whitespace-nowrap ${
+                              margin < 0
+                                ? 'text-red-600 dark:text-red-400'
+                                : 'text-emerald-700 dark:text-emerald-400'
+                            }`}
+                          >
+                            {formatRupiah(margin)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                            {s}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">
+                            {formatRupiah(nilaiModal)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
+                            {formatRupiah(nilaiJual)}
+                          </td>
+                          <td className={`px-4 py-3 text-xs font-semibold ${statusCls}`}>
+                            {statusLabel}
+                          </td>
+                          {canManage && (
+                            <td className="px-5 py-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => openStockModal(m)}
+                                className="inline-flex items-center gap-1 rounded-md bg-[#1b6b4a] px-2.5 py-1.5 text-xs font-medium text-white hover:bg-[#0f4c35] whitespace-nowrap shrink-0"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                                Stok
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Riwayat Mutasi Stok */}
+          <div className="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+              <div>
+                <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
+                  Riwayat Mutasi Stok
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                  {filteredLogs.length} catatan · Otomatis tercatat saat input baru, restok, penyesuaian, dan pemeriksaan
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-full sm:w-56">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={logSearch}
+                    onChange={(e) => setLogSearch(e.target.value)}
+                    placeholder="Cari obat, kode, catatan..."
+                    className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </div>
+                <select
+                  value={logJenis}
+                  onChange={(e) => setLogJenis(e.target.value as 'all' | StockLogType)}
+                  aria-label="Filter jenis mutasi"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:border-[#1b6b4a] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                >
+                  <option value="all">Semua Jenis</option>
+                  <option value="Stok Awal">Stok Awal</option>
+                  <option value="Masuk">Masuk</option>
+                  <option value="Keluar">Keluar</option>
+                  <option value="Penyesuaian">Penyesuaian</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[860px] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
+                    <th className="px-5 py-3">Tanggal</th>
+                    <th className="px-4 py-3">Kode</th>
+                    <th className="px-4 py-3">Nama Obat</th>
+                    <th className="px-4 py-3">Jenis</th>
+                    <th className="px-4 py-3 text-right">Perubahan</th>
+                    <th className="px-4 py-3 text-center">Stok</th>
+                    <th className="px-4 py-3">Catatan</th>
+                    <th className="px-5 py-3">Oleh</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {filteredLogs.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={8}
+                        className="px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-400"
+                      >
+                        Belum ada riwayat mutasi stok.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredLogs.slice(0, 150).map((log) => {
+                      const jenisCls =
+                        log.jenis === 'Masuk' || log.jenis === 'Stok Awal'
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                          : log.jenis === 'Keluar'
+                            ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
+                            : 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300';
+                      const deltaText =
+                        log.qty > 0 ? `+${log.qty}` : `${log.qty}`;
+                      const deltaCls =
+                        log.qty > 0
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : log.qty < 0
+                            ? 'text-red-600 dark:text-red-400'
+                            : 'text-slate-600 dark:text-slate-400';
+
+                      return (
+                        <tr
+                          key={log.id}
+                          className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                        >
+                          <td className="px-5 py-3 text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                            {log.tanggalISO ? formatISOToID(log.tanggalISO) : '-'}
+                          </td>
+                          <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                            {log.kodeObat}
+                          </td>
+                          <td className="px-4 py-3 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            {log.namaObat}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span
+                              className={`inline-block rounded px-2 py-0.5 text-[11px] font-semibold ${jenisCls}`}
+                            >
+                              {log.jenis}
+                            </span>
+                          </td>
+                          <td
+                            className={`px-4 py-3 text-right font-mono text-xs font-bold tabular-nums whitespace-nowrap ${deltaCls}`}
+                          >
+                            {deltaText}
+                          </td>
+                          <td className="px-4 py-3 text-center font-mono text-xs text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
+                            {log.stokSebelum} → <strong className="text-slate-900 dark:text-slate-100">{log.stokSesudah}</strong>
+                          </td>
+                          <td className="px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
+                            {log.keterangan || '-'}
+                          </td>
+                          <td className="px-5 py-3 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                            {log.oleh || '-'}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       ) : (
         <>
           {canManage ? (
@@ -917,21 +1694,90 @@ export function ObatTab({
           </>
         }
       >
-        <p className="mb-3 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-          Stok saat ini: <strong>{stockTarget?.stok ?? 0}</strong>{' '}
-          {stockTarget?.satuan || 'Strip'}
-        </p>
-        <label htmlFor="tambahStokQty" className={labelCls}>
-          Jumlah Stok Masuk
-        </label>
-        <input
-          id="tambahStokQty"
-          type="number"
-          min={1}
-          value={stockQty}
-          onChange={(e) => setStockQty(Math.max(1, Number(e.target.value) || 1))}
-          className={`${inputCls} font-mono tabular-nums`}
-        />
+        <div className="space-y-3">
+          <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            Kode: <strong className="font-mono">{stockTarget?.kode}</strong> · Stok saat ini:{' '}
+            <strong>{stockTarget?.stok ?? 0}</strong> {stockTarget?.satuan || 'Strip'}
+          </p>
+          <div>
+            <label htmlFor="tambahStokQty" className={labelCls}>
+              Jumlah Stok Masuk
+            </label>
+            <input
+              id="tambahStokQty"
+              type="number"
+              min={1}
+              value={stockQty}
+              onChange={(e) => setStockQty(Math.max(1, Number(e.target.value) || 1))}
+              className={`${inputCls} font-mono tabular-nums`}
+            />
+          </div>
+          <div>
+            <label htmlFor="tambahStokDate" className={labelCls}>
+              Tanggal Masuk
+            </label>
+            <input
+              id="tambahStokDate"
+              type="date"
+              value={stockDate}
+              onChange={(e) => setStockDate(e.target.value)}
+              className={`${inputCls} font-mono`}
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="tambahStokBatch" className={labelCls}>
+                No. Batch
+              </label>
+              <input
+                id="tambahStokBatch"
+                type="text"
+                value={stockBatch}
+                onChange={(e) => setStockBatch(e.target.value)}
+                placeholder="Contoh: B2605A"
+                className={`${inputCls} font-mono`}
+              />
+            </div>
+            <div>
+              <label htmlFor="tambahStokExp" className={labelCls}>
+                Tanggal Expired (ED)
+              </label>
+              <input
+                id="tambahStokExp"
+                type="date"
+                value={stockExp}
+                onChange={(e) => setStockExp(e.target.value)}
+                className={`${inputCls} font-mono`}
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="tambahStokSup" className={labelCls}>
+              Supplier / Distributor
+            </label>
+            <input
+              id="tambahStokSup"
+              type="text"
+              value={stockSup}
+              onChange={(e) => setStockSup(e.target.value)}
+              placeholder="Contoh: PT Kimia Farma"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label htmlFor="tambahStokNote" className={labelCls}>
+              Catatan
+            </label>
+            <input
+              id="tambahStokNote"
+              type="text"
+              value={stockNote}
+              onChange={(e) => setStockNote(e.target.value)}
+              placeholder="Contoh: Restok supplier / No. faktur"
+              className={inputCls}
+            />
+          </div>
+        </div>
       </Modal>
 
       <ConfirmModal

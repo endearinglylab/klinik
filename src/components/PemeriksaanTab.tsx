@@ -91,6 +91,7 @@ interface PemeriksaanTabProps {
     resepItems: PrescriptionItem[];
     followUpDateISO?: string;
     followUpNote?: string;
+    dokterNama?: string;
   }) => boolean;
   onUpdateMedicalRecord: (payload: {
     id: number;
@@ -116,6 +117,7 @@ interface PemeriksaanTabProps {
     followUpDateISO?: string;
     followUpNote?: string;
     followUpDone?: boolean;
+    dokterNama?: string;
   }) => boolean;
   onPrint: (payload: PrintPayload) => void;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
@@ -163,8 +165,35 @@ export function PemeriksaanTab({
     [queue]
   );
 
+  const defaultDokterNama = useMemo(() => {
+    if (currentUser.role === 'Dokter') return currentUser.nama;
+    return (
+      staffUsers.find((u) => u.role === 'Dokter')?.nama ||
+      'dr. Fahmi Achmad Darojat'
+    );
+  }, [currentUser, staffUsers]);
+  const practitionerOptions = useMemo(() => {
+    const ordered = [
+      ...staffUsers.filter((u) => u.role === 'Dokter'),
+      ...staffUsers.filter((u) => u.role !== 'Dokter'),
+    ];
+    const seen = new Set<string>();
+    const list: Array<{ nama: string; role: string }> = [];
+    for (const u of ordered) {
+      if (!seen.has(u.nama)) {
+        seen.add(u.nama);
+        list.push({ nama: u.nama, role: u.role });
+      }
+    }
+    if (!seen.has(defaultDokterNama)) {
+      list.unshift({ nama: defaultDokterNama, role: 'Dokter' });
+    }
+    return list;
+  }, [staffUsers, defaultDokterNama]);
+
   const [selectedQueueId, setSelectedQueueId] = useState<string>('');
   const [rmDate, setRmDate] = useState(getTodayISO());
+  const [dokterNama, setDokterNama] = useState(defaultDokterNama);
   const [tensi, setTensi] = useState('');
   const [tb, setTb] = useState('');
   const [bb, setBb] = useState('');
@@ -862,6 +891,7 @@ export function PemeriksaanTab({
       resepItems: cart,
       followUpDateISO,
       followUpNote,
+      dokterNama,
     });
 
     if (ok) {
@@ -1018,6 +1048,7 @@ export function PemeriksaanTab({
       resepText: editResepText,
       followUpDateISO: editFollowUpDate,
       followUpNote: editFollowUpNote,
+      dokterNama: editingRM.dokterNama || dokterNama,
     });
     if (ok) setEditingRM(null);
   };
@@ -1034,7 +1065,7 @@ export function PemeriksaanTab({
           Form Pemeriksaan &amp; Rekam Medis (SOAP)
         </h2>
 
-        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
           <div>
             <label htmlFor="rmAntreanSelect" className={labelCls}>
               Pilih Pasien dari Antrean
@@ -1064,6 +1095,23 @@ export function PemeriksaanTab({
               onChange={(e) => setRmDate(e.target.value)}
               className={inputCls}
             />
+          </div>
+          <div>
+            <label htmlFor="rmDokterSelect" className={labelCls}>
+              Dokter / Terapis Pemeriksa
+            </label>
+            <select
+              id="rmDokterSelect"
+              value={dokterNama}
+              onChange={(e) => setDokterNama(e.target.value)}
+              className={inputCls}
+            >
+              {practitionerOptions.map((u) => (
+                <option key={u.nama} value={u.nama}>
+                  {u.nama} ({u.role})
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 

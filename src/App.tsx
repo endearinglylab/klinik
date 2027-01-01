@@ -368,8 +368,11 @@ export default function App() {
             procedures={store.db.tindakan}
             records={store.db.rm}
             transactions={store.db.transaksi}
+            arsipSurat={store.db.arsipSurat}
             onSavePatient={store.savePatient}
             onDeletePatient={store.deletePatient}
+            onArchiveLetter={store.archiveLetter}
+            onDeleteArchivedLetter={store.deleteArchivedLetter}
             onPrint={setPrintPayload}
             onNavigateDashboard={() => setActiveTab('dash')}
             onNotify={store.showToast}
@@ -405,6 +408,7 @@ export default function App() {
         {effectiveTab === 'obat' && (
           <ObatTab
             medicines={store.db.obat}
+            stockLogs={store.db.stokLogs}
             medicinePackages={store.db.paketObat}
             transactions={store.db.transaksi}
             canManage={store.canManageObat}
@@ -428,6 +432,7 @@ export default function App() {
             canManage={store.isAdmin}
             onSaveProcedure={store.saveProcedure}
             onDeleteProcedure={store.deleteProcedure}
+            onArchiveLetter={store.archiveLetter}
             onPrint={setPrintPayload}
             onNotify={store.showToast}
           />
@@ -447,8 +452,12 @@ export default function App() {
 
         {effectiveTab === 'lap' && store.isAdmin && (
           <LaporanTab
+            settings={store.db.settings}
             transactions={store.db.transaksi}
             medicines={store.db.obat}
+            expenses={store.db.pengeluaran}
+            onSaveExpense={store.saveExpense}
+            onDeleteExpense={store.deleteExpense}
             onNotify={store.showToast}
           />
         )}
